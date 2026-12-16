@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de la rifa</title>
+<style>
+:root{--rojo:#EB0A1E;--gris:#58595B;--borde:#DADADA;--bg:#F2F2F2}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:#1A1A1A}
+header{background:#fff;border-bottom:4px solid var(--rojo);padding:12px 24px;display:flex;justify-content:space-between;align-items:center}
+header a{color:var(--gris);font-size:14px;margin-left:16px}
+main{max-width:1100px;margin:20px auto;padding:0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.m{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:14px}
+.m small{color:var(--gris);font-size:13px}.m b{display:block;font-size:26px;margin-top:4px}
+.box{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #eee}th{color:var(--gris);font-weight:600}
+.ok{color:#1D7A4E}.warn{background:#FFF4E5;border:1px solid #F5C77E;border-radius:10px;padding:10px 14px;margin-bottom:16px}
+.msg{padding:10px 14px;border-radius:10px;margin-bottom:8px}.msg.success{background:#E6F4EC}.msg.error{background:#FDE7E9}.msg.warning{background:#FFF4E5}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.cols form{display:flex;flex-direction:column;gap:8px}.cols p{margin:0;font-size:14px;color:var(--gris)}
+code{background:#f4f4f4;padding:1px 5px;border-radius:4px;font-size:13px}
+button.sec{background:#fff;color:#1A1A1A;border:1px solid var(--borde)}button.peligro{background:#8A0612}
+label.chk{font-size:14px;display:flex;gap:6px;align-items:center}
+input[type=text]{height:38px;padding:0 10px;border:1px solid var(--borde);border-radius:8px;width:320px;max-width:100%}
+button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--rojo);color:#fff;font-weight:600;cursor:pointer}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:#eee}.tag.b{background:#FBF3E0;color:#8A6412}
+</style>
+</head>
+<body>
+<header><strong>Panel de la rifa</strong><span><a href="{% url 'rifa:index' %}" target="_blank">Ver página</a><a href="{% url 'rifa:exportar' %}">Exportar CSV</a><a href="/admin/">Administración</a></span></header>
+<main>
+{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+<p style="color:var(--gris);font-size:14px;margin-top:0">
+  Estado: {% if abierta %}<strong class="ok">abierta</strong>{% else %}<strong>cerrada</strong>{% endif %}
+  {% if inicio %} · abre {{ inicio|date:"d/m/Y H:i" }}{% endif %}{% if fin %} · cierra {{ fin|date:"d/m/Y H:i" }}{% endif %}
+ 
+</p>
+
+{% if faltan_premios %}
+<div class="warn">Faltan <strong>{{ faltan_premios }}</strong> regalos para que todos los empleados pendientes reciban uno. Agrégalos con <code>cargar_premios</code> o desde la administración.</div>
+{% endif %}
+
+<div class="box">
+  <h2>Cargar datos</h2>
+  <div class="cols">
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="accion" value="empleados">
+      <strong>Empleados</strong>
+      <p>CSV con columnas <code>nss</code>, <code>nombre</code> y <code>numero_empleado</code> (opcional). Los NSS repetidos se ignoran. <a href="{% url 'rifa:plantilla' 'empleados' %}">Descargar plantilla</a></p>
+      <input type="file" name="archivo" accept=".csv,text/csv" required>
+      <label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar nombre y número si el NSS ya existe</label>
+      <button>Subir empleados</button>
+    </form>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="accion" value="regalos">
+      <strong>Regalos</strong>
+      <p>CSV con <code>nombre</code>, <code>categoria</code>, <code>cantidad</code>, <code>premium</code> (si/no), <code>icono</code> y <code>categoria_icono</code>. Cada vez que subes un archivo se <em>agregan</em> regalos. <a href="{% url 'rifa:plantilla' 'regalos' %}">Descargar plantilla</a></p>
+      <input type="file" name="archivo" accept=".csv,text/csv" required>
+      <button>Subir regalos</button>
+    </form>
+  </div>
+  <p style="font-size:14px;margin:14px 0 0">Inventario: <strong>{{ inv.empleados }}</strong> empleados y <strong>{{ inv.regalos }}</strong> regalos.
+  {% if inv.faltan %}<span style="color:#B30716">Faltan {{ inv.faltan }} regalos para que todos reciban uno.</span>{% elif inv.empleados %}<span class="ok">Alcanzan para todos.</span>{% endif %}
+  Para agregar, editar o borrar uno por uno usa la <a href="/admin/rifa/premio/">administración</a>.</p>
+</div>
+
+<div class="grid">
+  <div class="m"><small>Participaron</small><b>{{ participaron }} / {{ total_emp }}</b></div>
+  <div class="m"><small>Regalos</small><b>{{ p.regalos }}</b><small>quedan {{ p.regalos_libres }}</small></div>
+  {% if p.boletos %}<div class="m"><small>Boletos sorteo final</small><b>{{ p.boletos }}</b><small>quedan {{ p.boletos_libres }}</small></div>{% endif %}
+  <div class="m"><small>Entregados</small><b>{{ p.entregados }}</b></div>
+</div>
+
+{% if p.boletos or ganadores %}
+<div class="box">
+  <h2>Sorteo final</h2>
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap">{% csrf_token %}
+    <input type="hidden" name="accion" value="sortear">
+    <input type="text" name="descripcion" placeholder="Qué se sortea, p. ej. Tarjeta de regalo $2,000" required>
+    <button onclick="return confirm('¿Sortear entre los boletos dorados?')">Sortear un ganador</button>
+  </form>
+  {% if ganadores %}
+  <table style="margin-top:12px"><tr><th>Empleado</th><th>Folio</th><th>Premio</th><th>Fecha</th></tr>
+  {% for g in ganadores %}<tr><td>{{ g.boleto.empleado.nombre }}</td><td>{{ g.boleto.folio }}</td><td>{{ g.descripcion }}</td><td>{{ g.creado|date:"d/m/Y H:i" }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="box">
+  <h2>Participaciones ({{ asignados|length }})</h2>
+  <table>
+  <tr><th>Fecha</th><th>Empleado</th><th>NSS</th><th>Premio</th><th>Folio</th><th>Entregado</th></tr>
+  {% for a in asignados %}
+  <tr><td>{{ a.asignado_en|date:"d/m H:i" }}</td><td>{{ a.empleado.nombre }}</td><td>{{ a.empleado.nss }}</td>
+  <td>{% if a.es_boleto %}<span class="tag b">Boleto</span>{% else %}{{ a.nombre }}{% if a.categoria %} <span class="tag">{{ a.categoria }}</span>{% endif %}{% endif %}</td>
+  <td>{{ a.folio }}</td><td>{% if a.entregado %}<span class="ok">Sí</span>{% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" style="color:var(--gris)">Aún no participa nadie.</td></tr>{% endfor %}
+  </table>
+  <p style="font-size:13px;color:var(--gris)">Para marcar entregas o anular una participación usa la <a href="/admin/rifa/premio/">administración</a>.</p>
+</div>
+<div class="box" style="border-color:#F2B8BE">
+  <h2>Reiniciar la rifa</h2>
+  <p style="font-size:14px;color:var(--gris);margin:0 0 10px">Libera todos los regalos asignados para que todos puedan volver a participar. Conserva empleados y regalos. Úsalo después de tus pruebas, antes de abrir la rifa real.</p>
+  <form method="post" style="display:flex;gap:8px;flex-wrap:wrap" onsubmit="return confirm('¿Seguro? Se borran todos los resultados.')">{% csrf_token %}
+    <input type="hidden" name="accion" value="reiniciar">
+    <input type="text" name="confirmacion" placeholder="Escribe REINICIAR" autocomplete="off" required style="width:200px">
+    <button class="peligro">Reiniciar rifa</button>
+  </form>
+</div>
+</main>
+</body>
+</html>
