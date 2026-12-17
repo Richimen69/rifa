@@ -1,13 +1,26 @@
 from django.contrib import admin, messages
+from django.templatetags.static import static
+from django.utils.html import format_html
 from django.utils import timezone
 
 from . import services
+
+
+def vista_icono(valor, tam=28):
+    if valor and valor.startswith("fe:"):
+        return format_html('<img src="{}" width="{}" height="{}" alt="">', static(f"rifa/emoji/{valor[3:]}.svg"), tam, tam)
+    return valor or ""
+
 from .models import Categoria, Empleado, GanadorSorteoFinal, IntentoFallido, Premio
 
 
 @admin.register(Categoria)
 class CategoriaAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "icono", "orden")
+    list_display = ("nombre", "vista", "icono", "orden")
+
+    @admin.display(description="")
+    def vista(self, obj):
+        return vista_icono(obj.icono)
     list_editable = ("orden",)
 
 
@@ -56,7 +69,12 @@ class EmpleadoAdmin(admin.ModelAdmin):
 
 @admin.register(Premio)
 class PremioAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "tipo", "categoria", "premium", "empleado", "folio", "asignado_en", "entregado", "entregado_en")
+    list_display = ("vista", "nombre", "tipo", "categoria", "premium", "empleado", "folio", "asignado_en", "entregado", "entregado_en")
+    list_display_links = ("vista", "nombre")
+
+    @admin.display(description="")
+    def vista(self, obj):
+        return vista_icono(obj.icono)
     list_filter = ("tipo", "categoria", "premium", "entregado", ("empleado", admin.EmptyFieldListFilter))
     search_fields = ("nombre", "folio", "empleado__nombre")
     readonly_fields = ("empleado", "folio", "asignado_en", "entregado_en")

@@ -1,0 +1,64 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo de íconos</title>
+<style>
+:root{--rojo:#EB0A1E;--gris:#58595B;--borde:#DADADA}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#F2F2F2;color:#1A1A1A}
+header{background:#fff;border-bottom:4px solid var(--rojo);padding:12px 24px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2}
+header a{color:var(--gris);font-size:14px}
+main{max-width:1100px;margin:20px auto;padding:0 16px}
+.intro{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:14px 18px;font-size:14px;line-height:1.6;margin-bottom:12px}
+code{background:#f4f4f4;padding:1px 5px;border-radius:4px}
+.buscar{width:100%;height:44px;border:1px solid var(--borde);border-radius:8px;padding:0 12px;font-size:16px;margin-bottom:6px}
+h2{font-size:16px;margin:22px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ic{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:12px 8px 10px;text-align:center;cursor:pointer;transition:border-color .15s,transform .1s;font:inherit;color:inherit}
+.ic:hover{border-color:var(--rojo)}.ic:active{transform:scale(.97)}
+.ic img{width:56px;height:56px;display:block;margin:0 auto 6px}
+.ic b{display:block;font-size:13px;font-weight:600}
+.ic span{display:block;font-size:12px;color:var(--gris);font-family:ui-monospace,Consolas,monospace;margin-top:2px;word-break:break-all}
+.ic.copiado{border-color:#1D7A4E;background:#F3FAF6}
+.aviso{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1A1A1A;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.aviso.on{opacity:1}
+</style>
+</head>
+<body>
+<header><strong>Catálogo de íconos ({{ total }})</strong><span><a href="{% url 'rifa:panel' %}">Volver al panel</a></span></header>
+<main>
+  <div class="intro">
+    En el CSV de regalos (columnas <code>icono</code> y <code>categoria_icono</code>) o en /admin/ puedes escribir el <strong>emoji</strong> (por ejemplo 📺) o el <strong>nombre</strong> (<code>television</code>). Da clic en un ícono para copiar su nombre.
+    También siguen funcionando los íconos de línea <code>ti-…</code>.
+  </div>
+  <input class="buscar" id="q" type="search" placeholder="Buscar: tele, café, balón…" autofocus aria-label="Buscar ícono">
+  {% for grupo, items in grupos.items %}
+  <section data-grupo>
+    <h2>{{ grupo }}</h2>
+    <div class="grid">
+      {% for it in items %}
+      <button class="ic" data-nombre="{{ it.nombre }}" data-texto="{{ it.desc|lower }} {{ it.nombre }} {{ grupo|lower }}">
+        <img src="{% static 'rifa/emoji/' %}{{ it.nombre }}.svg" alt="" loading="lazy">
+        <b>{{ it.emoji }} {{ it.desc }}</b>
+        <span>{{ it.nombre }}</span>
+      </button>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</main>
+<div class="aviso" id="aviso"></div>
+<script>
+const sinAcentos=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+document.getElementById('q').addEventListener('input',e=>{const q=sinAcentos(e.target.value.trim());
+  document.querySelectorAll('section[data-grupo]').forEach(sec=>{let n=0;
+    sec.querySelectorAll('.ic').forEach(b=>{const ok=!q||sinAcentos(b.dataset.texto).includes(q);b.style.display=ok?'':'none';if(ok)n++});
+    sec.style.display=n?'':'none'})});
+document.querySelectorAll('.ic').forEach(b=>b.onclick=async()=>{
+  const n=b.dataset.nombre;try{await navigator.clipboard.writeText(n)}catch(e){const t=document.createElement('textarea');t.value=n;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
+  b.classList.add('copiado');setTimeout(()=>b.classList.remove('copiado'),900);
+  const a=document.getElementById('aviso');a.textContent=`Copiado: ${n}`;a.classList.add('on');setTimeout(()=>a.classList.remove('on'),1200)});
+</script>
+</body>
+</html>

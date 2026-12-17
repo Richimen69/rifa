@@ -155,6 +155,35 @@ class EntregaTests(TestCase):
         self.assertFalse(libre.entregado)
 
 
+class IconosTests(TestCase):
+    def test_normalizar(self):
+        from . import iconos
+        self.assertEqual(iconos.normalizar("📺"), "fe:television")
+        self.assertEqual(iconos.normalizar("❄️"), "fe:snowflake")  # con selector de variación
+        self.assertEqual(iconos.normalizar("Television"), "fe:television")
+        self.assertEqual(iconos.normalizar("fe:hot-beverage"), "fe:hot-beverage")
+        self.assertEqual(iconos.normalizar("ti-coffee"), "ti-coffee")
+        self.assertEqual(iconos.normalizar(""), "fe:wrapped-gift")
+        self.assertIsNone(iconos.normalizar("no-existe"))
+
+    def test_todos_los_svg_existen(self):
+        import os
+        from django.conf import settings
+        from . import iconos
+        base = os.path.join(settings.BASE_DIR, "rifa", "static", "rifa", "emoji")
+        faltan = [n for n in iconos.NOMBRES if not os.path.exists(os.path.join(base, n + ".svg"))]
+        self.assertEqual(faltan, [])
+
+    def test_csv_con_emojis(self):
+        r = importar.importar_premios("nombre,categoria,icono,categoria_icono\nTele,Tecno,📺,🤖\nRaro,Tecno,xyz,\n")
+        self.assertEqual(r["creados"], 2)
+        self.assertEqual(len(r["errores"]), 1)
+        self.assertEqual(Premio.objects.get(nombre="Tele").icono, "fe:television")
+        self.assertEqual(Premio.objects.get(nombre="Raro").icono, "fe:wrapped-gift")
+        from .models import Categoria
+        self.assertEqual(Categoria.objects.get(nombre="Tecno").icono, "fe:robot")
+
+
 class ImportarTests(TestCase):
     def test_csv_empleados(self):
         r = importar.importar_empleados(

@@ -54,12 +54,12 @@ Entra a **/panel/** y en "Cargar datos" sube tus archivos. Ahí mismo puedes des
 
 | nombre | categoria | cantidad | premium | icono | categoria_icono |
 |---|---|---|---|---|---|
-| Pantalla 50'' | Tecnología | 2 | si | ti-device-tv | ti-cpu |
-| Cafetera | Hogar | 4 | | ti-coffee | ti-home |
+| Pantalla 50'' | Tecnología | 2 | si | 📺 | 🤖 |
+| Cafetera | Hogar | 4 | | hot-beverage | house |
 
 - `cantidad`: cuántas unidades hay de ese regalo.
 - `premium`: `si` para que salga en dorado en la tómbola (el efecto de "casi le toca").
-- `icono` y `categoria_icono`: nombres de [Tabler Icons](https://tabler.io/icons) (`ti-...`). Son opcionales; si no pones nada, sale un regalo.
+- `icono` y `categoria_icono`: íconos a color (Fluent Emoji de Microsoft). Escribe el emoji (`📺`) o su nombre (`television`). En **/panel/iconos/** está el catálogo completo de 158, con buscador; da clic en uno para copiar su nombre. Son opcionales: si no pones nada, sale 🎁. Si escribes uno que no existe, se usa 🎁 y el panel te avisa en qué línea. Los íconos de línea de [Tabler](https://tabler.io/icons) (`ti-…`) también funcionan.
 - **Cada vez que subes un archivo de regalos, se agregan**: si lo subes dos veces, quedan duplicados. Para quitar regalos usa /admin/ → Premios.
 - Conviene tener 3 o más regalos distintos por categoría y al menos uno premium en cada una.
 - Usa al menos 3 categorías: en el raspadito, las categorías que no le tocaron aparecen como distractores. Con menos de 3, se completan con íconos genéricos (estrella, campana, copo).

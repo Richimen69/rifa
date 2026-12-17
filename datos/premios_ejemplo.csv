@@ -1,6 +1,6 @@
 nombre,categoria,cantidad,premium,icono,categoria_icono
-"Pantalla 50''",Tecnología,2,si,ti-device-tv,ti-cpu
-Audífonos,Tecnología,5,,ti-headphones,ti-cpu
-Cafetera,Hogar,4,,ti-coffee,ti-home
-Freidora de aire,Hogar,1,si,ti-flame,ti-home
-Termo,Estilo de vida,10,,ti-cup,ti-sparkles
+Pantalla 50'',Tecnología,2,si,📺,🤖
+Audífonos,Tecnología,5,,headphone,robot
+Cafetera,Hogar,4,,☕,🏠
+Freidora de aire,Hogar,1,si,fire,house
+Termo,Estilo de vida,10,,teacup-without-handle,✨

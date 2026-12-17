@@ -6,6 +6,7 @@ import re
 from django.db import transaction
 
 from .models import Categoria, Empleado, Premio
+from . import iconos
 from .services import parse_dia_mes
 
 SI = {"1", "si", "sí", "true", "x", "yes"}
@@ -73,9 +74,13 @@ def importar_premios(texto):
         cat = None
         if fila.get("categoria"):
             cat, _ = Categoria.objects.get_or_create(nombre=fila["categoria"])
-            if fila.get("categoria_icono") and cat.icono != fila["categoria_icono"]:
-                cat.icono = fila["categoria_icono"]
-                cat.save(update_fields=["icono"])
+            if fila.get("categoria_icono"):
+                ci = iconos.normalizar(fila["categoria_icono"])
+                if ci is None:
+                    res["errores"].append(f"Línea {i}: ícono de categoría «{fila['categoria_icono']}» desconocido; se dejó el anterior")
+                elif cat.icono != ci:
+                    cat.icono = ci
+                    cat.save(update_fields=["icono"])
         try:
             cantidad = int(fila.get("cantidad") or 1)
             if cantidad < 1 or cantidad > 1000:
@@ -83,6 +88,10 @@ def importar_premios(texto):
         except ValueError:
             res["errores"].append(f"Línea {i}: cantidad inválida «{fila.get('cantidad')}»")
             continue
+        icono = iconos.normalizar(fila.get("icono"))
+        if icono is None:
+            res["errores"].append(f"Línea {i}: ícono «{fila.get('icono')}» desconocido para {nombre}; se usó 🎁")
+            icono = "fe:wrapped-gift"
         Premio.objects.bulk_create(
             [
                 Premio(
@@ -90,7 +99,7 @@ def importar_premios(texto):
                     nombre=nombre,
                     categoria=cat,
                     premium=fila.get("premium", "").lower() in SI,
-                    icono=fila.get("icono") or "ti-gift",
+                    icono=icono,
                 )
                 for _ in range(cantidad)
             ]

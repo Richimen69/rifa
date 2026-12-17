@@ -97,6 +97,11 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
 .celda{position:relative;aspect-ratio:1/1;max-height:128px;border-radius:14px;overflow:hidden;background:#fff;border:2px solid var(--papel-2);transition:transform .3s,opacity .4s,border-color .3s}
 .celda .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:6px;font-size:13px;font-weight:500;color:var(--tinta-2)}
 .celda .in i{font-size:36px;color:var(--tinta)}
+.emo{display:block;width:48px;height:48px;object-fit:contain;pointer-events:none;user-select:none}
+.celda .in .emo{width:50px;height:50px;animation:sale .6s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes sale{0%{transform:scale(.3) rotate(-25deg)}60%{transform:scale(1.12) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+.celda.match .emo{animation:brinca .55s ease-in-out infinite alternate}
+@keyframes brinca{from{transform:translateY(0) rotate(-4deg)}to{transform:translateY(-7px) rotate(4deg)}}
 .celda canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;transition:opacity .35s}
 .celda canvas:active{cursor:grabbing}
 .celda.match{border-color:var(--rojo);background:var(--oro);animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
@@ -126,6 +131,8 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
 .tira{position:absolute;top:14px;left:0;display:flex;gap:10px}
 .item{flex:0 0 110px;height:122px;border-radius:12px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;font-size:12px;font-weight:500;padding:8px;color:var(--tinta-2);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
 .item i{font-size:36px;color:var(--tinta)}
+.item .emo{width:58px;height:58px}
+.item.gana .emo{animation:brinca .5s ease-in-out infinite alternate}
 .item.pr{background:var(--oro);color:var(--tinta)}.item.pr i{color:var(--rojo-hondo)}
 .item.gana{transform:scale(1.12);box-shadow:0 0 0 4px var(--rojo),0 0 24px rgba(246,196,83,.9)}
 .aguja{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--rojo);z-index:3;box-shadow:0 0 0 1px rgba(255,255,255,.6)}
@@ -146,6 +153,8 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
 .medalla{position:relative;width:120px;height:120px;margin:0 auto 14px;border-radius:50%;background:#fff;display:grid;place-items:center;
   box-shadow:0 0 0 6px var(--oro),0 0 0 10px var(--rojo),0 14px 30px rgba(0,0,0,.25);animation:entra .7s cubic-bezier(.3,1.7,.5,1) both}
 .medalla i{font-size:60px;color:var(--rojo)}
+.medalla .emo{width:80px;height:80px;animation:flota 2.4s .8s ease-in-out infinite}
+@keyframes flota{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
 @keyframes entra{0%{transform:scale(0) rotate(-40deg)}100%{transform:scale(1) rotate(0)}}
 .revela p{position:relative;margin:0;font-size:15px;color:var(--tinta-2)}
 .revela h3{position:relative;font-family:var(--display);font-weight:400;font-size:clamp(30px,8vw,40px);line-height:1.05;margin:4px 0 0;color:var(--tinta);animation:entra2 .6s .25s both}
@@ -260,7 +269,7 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
       <div id="s4" class="pantalla oculto">
         <div class="revela">
           <div class="rayos" aria-hidden="true"></div>
-          <div class="medalla"><i id="ri" class="ti ti-gift"></i></div>
+          <div class="medalla" id="ri"></div>
           <p id="rt">Tu regalo es</p>
           <h3 id="pz"></h3>
         </div>
@@ -284,6 +293,9 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
 const $=id=>document.getElementById(id);
 const quieto=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc=s=>{const d=document.createElement('div');d.textContent=s;return d.innerHTML};
+/* Ícono: 'fe:nombre' = emoji a color (imagen), 'ti-…' = ícono de línea */
+const EMOJI_URL='{% static "rifa/emoji/" %}';
+const icono=v=>{v=String(v||'fe:wrapped-gift');return v.startsWith('fe:')?`<img class="emo" src="${EMOJI_URL}${encodeURIComponent(v.slice(3))}.svg" alt="" draggable="false">`:`<i class="ti ${esc(v)}"></i>`};
 const csrf=()=>{const m=document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);return m?decodeURIComponent(m[1]):''};
 
 /* ---------- Nieve ---------- */
@@ -398,7 +410,7 @@ function iniciar(){
 function secuencia(){
  const gana=D.categoria||{nombre:'Regalo',icono:D.premio.icono};
  let otros=(D.categorias||[]).filter(c=>c.nombre!==gana.nombre);
- if(otros.length<2)otros=otros.concat([{nombre:'Estrella',icono:'ti-star'},{nombre:'Campana',icono:'ti-bell'},{nombre:'Copo',icono:'ti-snowflake'}]).slice(0,Math.max(2,otros.length));
+ if(otros.length<2)otros=otros.concat([{nombre:'Estrella',icono:'fe:glowing-star'},{nombre:'Campana',icono:'fe:bell'},{nombre:'Copo',icono:'fe:snowflake'}]).slice(0,Math.max(2,otros.length));
  const p3=4+Math.floor(Math.random()*2);
  const pos=new Set([...[0,1,2,3,4].slice(0,p3).sort(()=>Math.random()-.5).slice(0,2),p3]);
  const dis=[];otros.forEach(c=>dis.push(c,c));dis.sort(()=>Math.random()-.5);
@@ -421,7 +433,7 @@ function raspadito(){
   const inn=cell.querySelector('.in'),cv=cell.querySelector('canvas');const c={cell,inn,cv,item:null,abierta:false};celdas.push(c);
   let L=null,down=false,mv=0;
   requestAnimationFrame(()=>{L=pintarLamina(cv)});
-  const poner=o=>{o.inn.innerHTML=`<i class="ti ${esc(o.item.icono)}"></i>${esc(o.item.nombre)}`};
+  const poner=o=>{o.inn.innerHTML=icono(o.item.icono)+esc(o.item.nombre)};
   const asignar=()=>{if(c.item)return;c.item=seq[tocadas++];poner(c)};
   const raspa=e=>{if(!down||c.abierta||listo||!L)return;const b=cv.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top;
    L.x.beginPath();L.x.arc(px,py,Math.max(16,b.width*.13),0,7);L.x.fill();if(Math.random()<.6)FX.polvo(e.clientX,e.clientY);if(++mv%6===0){revisa();if(mv%18===0)tono(1200+Math.random()*400,.02,.015,'sawtooth')}};
@@ -453,7 +465,7 @@ $('spinb').onclick=()=>{
  const items=D.carrusel.length?D.carrusel:[D.premio],prem=items.filter(i=>i.premium&&i.nombre!==D.premio.nombre);
  const tira=$('tira');tira.innerHTML='';tira.style.transition='';tira.style.transform='translateX(0)';
  for(let i=0;i<48;i++){const k=i===GANA?D.premio:(i===GANA+1&&prem.length)?prem[Math.floor(Math.random()*prem.length)]:items[Math.floor(Math.random()*items.length)];
-  const d=document.createElement('div');d.className='item'+(k.premium?' pr':'');d.innerHTML=`<i class="ti ${esc(k.icono)}"></i>`;d.appendChild(document.createTextNode(k.nombre));tira.appendChild(d)}
+  const d=document.createElement('div');d.className='item'+(k.premium?' pr':'');d.innerHTML=icono(k.icono);d.appendChild(document.createTextNode(k.nombre));tira.appendChild(d)}
  const t=$('tombola');t.className='tombola';const cu=$('cuenta');show('cuenta',true);let n=3;
  const paso=()=>{if(n===0){show('cuenta',false);girar();return}cu.innerHTML=`<span>${n}</span>`;tono(392,.3,.12);n--;setTimeout(paso,750)};paso();
 };
@@ -472,7 +484,7 @@ function girar(){
 
 /* ---------- Resultado ---------- */
 function resultado(festejo){
- $('ri').className='ti '+(D.premio.icono||'ti-gift');
+ $('ri').innerHTML=icono(D.premio.icono||'fe:wrapped-gift');
  $('rt').textContent=D.ya_participo?`${D.nombre.split(' ')[0]}, ya abriste tu boleto. Tu regalo es`:'Tu regalo es';
  $('pz').textContent=D.premio.nombre;$('fol').textContent=D.folio;$('fn').textContent=D.nombre;$('fec').textContent=D.fecha;
  pantalla(4);$('p1').className='ok';$('p2').className='ok';$('p3').className='on';

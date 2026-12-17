@@ -216,11 +216,11 @@ PLANTILLAS = {
     "empleados": "nombre,fecha_nacimiento,numero_empleado\nAna López Ruiz,15-03,1001\nCarlos Ruiz Mena,02-11,1002\n",
     "regalos": (
         "nombre,categoria,cantidad,premium,icono,categoria_icono\n"
-        "Pantalla 50'',Tecnología,2,si,ti-device-tv,ti-cpu\n"
-        "Audífonos,Tecnología,5,,ti-headphones,ti-cpu\n"
-        "Cafetera,Hogar,4,,ti-coffee,ti-home\n"
-        "Freidora de aire,Hogar,1,si,ti-flame,ti-home\n"
-        "Termo,Estilo de vida,10,,ti-cup,ti-sparkles\n"
+        "Pantalla 50'',Tecnología,2,si,television,robot\n"
+        "Audífonos,Tecnología,5,,headphone,robot\n"
+        "Cafetera,Hogar,4,,hot-beverage,house\n"
+        "Freidora de aire,Hogar,1,si,fire,house\n"
+        "Termo,Estilo de vida,10,,teacup-without-handle,sparkles\n"
     ),
 }
 
@@ -232,3 +232,13 @@ def plantilla_csv(request, tipo):
     resp = HttpResponse("\ufeff" + PLANTILLAS[tipo], content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="plantilla_{tipo}.csv"'
     return resp
+
+
+@staff_member_required
+def catalogo_iconos(request):
+    from . import iconos
+
+    grupos = {}
+    for nombre, emoji, desc, grupo in iconos.CATALOGO:
+        grupos.setdefault(grupo, []).append({"nombre": nombre, "emoji": emoji, "desc": desc})
+    return render(request, "rifa/iconos.html", {"grupos": grupos, "total": len(iconos.NOMBRES)})

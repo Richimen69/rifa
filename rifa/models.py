@@ -4,11 +4,21 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from . import iconos
+
+
+def validar_icono(valor):
+    if iconos.normalizar(valor) is None:
+        raise ValidationError(
+            "Ícono desconocido. Escribe un emoji del catálogo (📺), su nombre (television) o un ícono ti-…"
+        )
+
 
 class Categoria(models.Model):
     nombre = models.CharField(max_length=80, unique=True)
     icono = models.CharField(
-        max_length=60, default="ti-gift", help_text="Clase de Tabler Icons, p. ej. ti-cpu, ti-home, ti-sparkles"
+        max_length=60, default="fe:wrapped-gift", validators=[validar_icono],
+        help_text="Emoji del catálogo (📺), su nombre (television) o un ícono de línea ti-…. Ver /panel/iconos/",
     )
     orden = models.PositiveSmallIntegerField(default=0)
 
@@ -18,6 +28,10 @@ class Categoria(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    def save(self, *args, **kwargs):
+        self.icono = iconos.normalizar(self.icono) or self.icono
+        super().save(*args, **kwargs)
 
 
 class Empleado(models.Model):
@@ -63,7 +77,10 @@ class Premio(models.Model):
 
     tipo = models.CharField(max_length=10, choices=TIPOS, default=REGALO, db_index=True)
     nombre = models.CharField(max_length=120)
-    icono = models.CharField(max_length=60, default="ti-gift")
+    icono = models.CharField(
+        max_length=60, default="fe:wrapped-gift", validators=[validar_icono],
+        help_text="Emoji del catálogo (📺), su nombre (television) o un ícono de línea ti-…. Ver /panel/iconos/",
+    )
     categoria = models.ForeignKey(Categoria, null=True, blank=True, on_delete=models.PROTECT, related_name="premios")
     premium = models.BooleanField(default=False, help_text="Se resalta en dorado en el carrusel")
     # OneToOne = la base de datos garantiza que un empleado no tenga 2 premios.
@@ -80,6 +97,10 @@ class Premio(models.Model):
 
     def __str__(self):
         return f"{self.nombre} #{self.pk}"
+
+    def save(self, *args, **kwargs):
+        self.icono = iconos.normalizar(self.icono) or self.icono
+        super().save(*args, **kwargs)
 
     @property
     def es_boleto(self):

@@ -21,20 +21,20 @@ EMPLEADOS = [
 ]
 
 PREMIOS = [
-    ("Pantalla 50''", "Tecnología", "ti-device-tv", True),
-    ("Smartwatch", "Tecnología", "ti-device-watch", True),
-    ("Audífonos", "Tecnología", "ti-headphones", False),
-    ("Bocina bluetooth", "Tecnología", "ti-speakerphone", False),
-    ("Freidora de aire", "Hogar", "ti-flame", True),
-    ("Cafetera", "Hogar", "ti-coffee", False),
-    ("Licuadora", "Hogar", "ti-blender", False),
-    ("Bicicleta", "Estilo de vida", "ti-bike", True),
-    ("Mochila", "Estilo de vida", "ti-backpack", False),
-    ("Termo", "Estilo de vida", "ti-cup", False),
-    ("Bocina portátil", "Tecnología", "ti-speakerphone", False),
-    ("Set de sartenes", "Hogar", "ti-tools-kitchen-2", False),
+    ("Pantalla 50''", "Tecnología", "fe:television", True),
+    ("Smartwatch", "Tecnología", "fe:watch", True),
+    ("Audífonos", "Tecnología", "fe:headphone", False),
+    ("Bocina bluetooth", "Tecnología", "fe:speaker-high-volume", False),
+    ("Freidora de aire", "Hogar", "fe:fire", True),
+    ("Cafetera", "Hogar", "fe:hot-beverage", False),
+    ("Licuadora", "Hogar", "fe:bowl-with-spoon", False),
+    ("Bicicleta", "Estilo de vida", "fe:bicycle", True),
+    ("Mochila", "Estilo de vida", "fe:backpack", False),
+    ("Termo", "Estilo de vida", "fe:teacup-without-handle", False),
+    ("Bocina portátil", "Tecnología", "fe:radio", False),
+    ("Set de sartenes", "Hogar", "fe:cooking", False),
 ]
-CATS = {"Tecnología": ("ti-cpu", 1), "Hogar": ("ti-home", 2), "Estilo de vida": ("ti-sparkles", 3)}
+CATS = {"Tecnología": ("fe:robot", 1), "Hogar": ("fe:house", 2), "Estilo de vida": ("fe:sparkles", 3)}
 
 
 class Command(BaseCommand):
