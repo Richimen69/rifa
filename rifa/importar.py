@@ -6,6 +6,7 @@ import re
 from django.db import transaction
 
 from .models import Categoria, Empleado, Premio
+from .services import parse_dia_mes
 
 SI = {"1", "si", "sí", "true", "x", "yes"}
 
@@ -34,18 +35,27 @@ def _filas(texto):
 def importar_empleados(texto, actualizar=False):
     res = {"creados": 0, "actualizados": 0, "existian": 0, "errores": []}
     for i, fila in _filas(texto):
-        nss = re.sub(r"\D", "", fila.get("nss", ""))
-        nombre = fila.get("nombre", "")
+        nombre = " ".join(fila.get("nombre", "").split())
+        crudo = (
+            fila.get("fecha_nacimiento", "") or fila.get("fecha", "") or fila.get("nacimiento", "")
+            or fila.get("cumpleanos", "") or fila.get("cumple", "")
+        )
+        dm = parse_dia_mes(crudo)
         num = fila.get("numero_empleado", "") or fila.get("numero", "")
-        if len(nss) != 11 or not nombre:
-            res["errores"].append(f"Línea {i}: NSS «{fila.get('nss', '')}» o nombre inválido")
+        if not nombre:
+            res["errores"].append(f"Línea {i}: falta el nombre")
             continue
-        obj, creado = Empleado.objects.get_or_create(nss=nss, defaults={"nombre": nombre, "numero_empleado": num})
+        if dm is None:
+            res["errores"].append(f"Línea {i}: fecha «{crudo}» inválida para {nombre} (usa dd-mm)")
+            continue
+        obj, creado = Empleado.objects.get_or_create(
+            nombre=nombre, dia=dm[0], mes=dm[1], defaults={"numero_empleado": num}
+        )
         if creado:
             res["creados"] += 1
         elif actualizar:
-            obj.nombre, obj.numero_empleado = nombre, num
-            obj.save(update_fields=["nombre", "numero_empleado"])
+            obj.numero_empleado = num
+            obj.save(update_fields=["numero_empleado"])
             res["actualizados"] += 1
         else:
             res["existian"] += 1

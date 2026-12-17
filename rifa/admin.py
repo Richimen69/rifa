@@ -1,4 +1,5 @@
 from django.contrib import admin, messages
+from django.utils import timezone
 
 from . import services
 from .models import Categoria, Empleado, GanadorSorteoFinal, IntentoFallido, Premio
@@ -24,12 +25,16 @@ class PremioInline(admin.StackedInline):
 
 @admin.register(Empleado)
 class EmpleadoAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "nss", "numero_empleado", "participo_en", "premio_asignado")
-    search_fields = ("nombre", "nss", "numero_empleado")
-    list_filter = (("participo_en", admin.EmptyFieldListFilter),)
+    list_display = ("nombre", "nacimiento", "numero_empleado", "participo_en", "premio_asignado")
+    search_fields = ("nombre", "numero_empleado")
+    list_filter = ("mes", ("participo_en", admin.EmptyFieldListFilter))
     readonly_fields = ("participo_en", "ip")
     inlines = [PremioInline]
     actions = ["anular"]
+
+    @admin.display(description="Nacimiento (dd-mm)", ordering="mes")
+    def nacimiento(self, obj):
+        return obj.cumple
 
     @admin.display(description="Premio")
     def premio_asignado(self, obj):
@@ -51,16 +56,16 @@ class EmpleadoAdmin(admin.ModelAdmin):
 
 @admin.register(Premio)
 class PremioAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "tipo", "categoria", "premium", "empleado", "folio", "asignado_en", "entregado")
+    list_display = ("nombre", "tipo", "categoria", "premium", "empleado", "folio", "asignado_en", "entregado", "entregado_en")
     list_filter = ("tipo", "categoria", "premium", "entregado", ("empleado", admin.EmptyFieldListFilter))
-    search_fields = ("nombre", "folio", "empleado__nombre", "empleado__nss")
-    readonly_fields = ("empleado", "folio", "asignado_en")
+    search_fields = ("nombre", "folio", "empleado__nombre")
+    readonly_fields = ("empleado", "folio", "asignado_en", "entregado_en")
     list_select_related = ("categoria", "empleado")
     actions = ["marcar_entregado"]
 
     @admin.action(description="Marcar como entregado")
     def marcar_entregado(self, request, queryset):
-        n = queryset.filter(empleado__isnull=False).update(entregado=True)
+        n = queryset.filter(empleado__isnull=False, entregado=False).update(entregado=True, entregado_en=timezone.now())
         self.message_user(request, f"{n} premios marcados como entregados.")
 
 

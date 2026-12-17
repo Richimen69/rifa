@@ -8,6 +8,8 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
+from urllib.parse import urlencode
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
@@ -55,12 +57,14 @@ def api_participar(request):
             body = json.loads(request.body or b"{}")
         except json.JSONDecodeError:
             raise services.RifaError("json", "Solicitud inválida.")
-        nss = re.sub(r"\D", "", str(body.get("nss", "")))
+        dm = services.parse_dia_mes(str(body.get("fecha", ""))[:12])
         num = str(body.get("numero_empleado", ""))[:30]
-        if len(nss) != 11:
-            raise services.RifaError("nss_formato", "El NSS debe tener 11 dígitos.")
+        if dm is None:
+            raise services.RifaError("fecha_formato", "Escribe el día y el mes de tu nacimiento, por ejemplo 15-03.")
         try:
-            premio, ya = services.participar(nss, num, ip)
+            premio, ya = services.participar(*dm, num, ip, empleado_id=body.get("empleado_id"))
+        except services.ElegirEmpleado as e:
+            return JsonResponse({"elegir": e.opciones, "mensaje": e.mensaje})
         except services.RifaError as e:
             if e.codigo in ("no_registrado", "datos_invalidos"):
                 services.registrar_fallo(ip)
@@ -113,6 +117,17 @@ def panel(request):
                     messages.warning(request, e)
                 if len(r["errores"]) > 15:
                     messages.warning(request, f"…y {len(r['errores']) - 15} errores más.")
+        elif accion in ("entregar", "desentregar"):
+            try:
+                pr = services.marcar_entrega(request.POST.get("premio_id"), accion == "entregar")
+                if accion == "entregar":
+                    messages.success(request, f"Entregado: {pr.nombre} a {pr.empleado.nombre} ({pr.folio}).")
+                else:
+                    messages.warning(request, f"Se desmarcó la entrega de {pr.nombre} a {pr.empleado.nombre}.")
+            except (services.RifaError, ValueError) as e:
+                messages.error(request, getattr(e, "mensaje", "No se pudo actualizar la entrega."))
+            q, estado = request.POST.get("q", ""), request.POST.get("estado", "")
+            return redirect(f"{reverse('rifa:panel')}?{urlencode({'q': q, 'estado': estado})}#entregas")
         elif accion == "reiniciar":
             if request.POST.get("confirmacion", "").strip() != "REINICIAR":
                 messages.error(request, "Escribe REINICIAR para confirmar.")
@@ -136,6 +151,19 @@ def panel(request):
         .select_related("empleado", "categoria")
         .order_by("-asignado_en")
     )
+    total_asignados = asignados.count()
+    q = request.GET.get("q", "").strip()
+    estado = request.GET.get("estado", "")
+    if q:
+        filtro = Q(folio__icontains=q) | Q(empleado__nombre__icontains=q) | Q(nombre__icontains=q)
+        dm = services.parse_dia_mes(q) if re.fullmatch(r"[\d/ .-]+", q) else None
+        if dm:
+            filtro |= Q(empleado__dia=dm[0], empleado__mes=dm[1])
+        asignados = asignados.filter(filtro)
+    if estado == "pendientes":
+        asignados = asignados.filter(entregado=False)
+    elif estado == "entregados":
+        asignados = asignados.filter(entregado=True)
     abierta, inicio, fin = services.estado_ventana()
     return render(
         request,
@@ -147,6 +175,9 @@ def panel(request):
             "faltan_premios": max(sin_premio_disponible, 0),
             "inv": importar.resumen_inventario(),
             "asignados": asignados,
+            "total_asignados": total_asignados,
+            "q": q,
+            "estado": estado,
             "ganadores": GanadorSorteoFinal.objects.select_related("boleto__empleado"),
             "abierta": abierta,
             "inicio": inicio,
@@ -161,13 +192,13 @@ def exportar_csv(request):
     resp["Content-Disposition"] = 'attachment; filename="rifa_resultados.csv"'
     resp.write("﻿")  # BOM para que Excel respete acentos
     w = csv.writer(resp)
-    w.writerow(["NSS", "Nombre", "Número de empleado", "Participó", "Tipo", "Premio", "Categoría", "Folio", "Entregado", "IP"])
+    w.writerow(["Nombre", "Nacimiento (dd-mm)", "Número de empleado", "Participó", "Tipo", "Premio", "Categoría", "Folio", "Entregado", "IP"])
     for e in Empleado.objects.select_related("premio__categoria").order_by("nombre"):
         p = getattr(e, "premio", None)
         w.writerow(
             [
-                e.nss,
                 e.nombre,
+                e.cumple,
                 e.numero_empleado,
                 timezone.localtime(e.participo_en).strftime("%d/%m/%Y %H:%M") if e.participo_en else "",
                 p.get_tipo_display() if p else "",
@@ -182,7 +213,7 @@ def exportar_csv(request):
 
 
 PLANTILLAS = {
-    "empleados": "nss,nombre,numero_empleado\n12345678901,Ana López Ruiz,1001\n23456789012,Carlos Ruiz Mena,1002\n",
+    "empleados": "nombre,fecha_nacimiento,numero_empleado\nAna López Ruiz,15-03,1001\nCarlos Ruiz Mena,02-11,1002\n",
     "regalos": (
         "nombre,categoria,cantidad,premium,icono,categoria_icono\n"
         "Pantalla 50'',Tecnología,2,si,ti-device-tv,ti-cpu\n"

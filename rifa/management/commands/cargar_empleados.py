@@ -4,11 +4,11 @@ from rifa.importar import importar_empleados, leer_texto
 
 
 class Command(BaseCommand):
-    help = "Carga empleados desde un CSV con columnas: nss,nombre,numero_empleado (la última es opcional)."
+    help = "Carga empleados desde un CSV con columnas: nombre,fecha_nacimiento,numero_empleado (la última es opcional)."
 
     def add_arguments(self, parser):
         parser.add_argument("archivo")
-        parser.add_argument("--actualizar", action="store_true", help="Actualiza nombre/número si el NSS ya existe")
+        parser.add_argument("--actualizar", action="store_true", help="Actualiza el número de empleado si el nombre y la fecha ya existen")
 
     def handle(self, archivo, actualizar, **opts):
         try:

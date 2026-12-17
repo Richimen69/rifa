@@ -1,6 +1,7 @@
 """Lógica de la rifa. Todo lo que decide quién gana qué vive aquí, en el servidor."""
+import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -58,8 +59,72 @@ def _nuevo_folio():
             return folio
 
 
-def participar(nss, numero_empleado="", ip=None):
+class ElegirEmpleado(RifaError):
+    """Varios empleados nacieron el mismo día: el navegador debe preguntar cuál es."""
+
+    def __init__(self, opciones):
+        super().__init__("elegir", "Hay varias personas con esa fecha. Elige tu nombre.", 200)
+        self.opciones = opciones
+
+
+def parse_fecha(texto):
+    """Convierte 'dd-mm-aa' (también dd/mm/aaaa, aaaa-mm-dd o número de serie de Excel) a date.
+
+    Año de 2 dígitos: si es mayor que el año actual (aa) se toma como 19aa; si no, 20aa.
+    Devuelve None si no es una fecha válida.
+    """
+    t = str(texto or "").strip()
+    if not t:
+        return None
+    if re.fullmatch(r"\d{5}", t):  # Excel guardó la fecha como número de serie
+        try:
+            return date(1899, 12, 30) + timedelta(days=int(t))
+        except OverflowError:
+            return None
+    m = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", t)
+    if m:
+        a, mes, d = (int(x) for x in m.groups())
+    else:
+        m = re.fullmatch(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})", t) or re.fullmatch(r"(\d{2})(\d{2})(\d{2})", t)
+        if not m:
+            return None
+        d, mes, a = (int(x) for x in m.groups())
+        if a < 100:
+            a += 1900 if a > timezone.localdate().year % 100 else 2000
+    try:
+        return date(a, mes, d)
+    except ValueError:
+        return None
+
+
+def parse_dia_mes(texto):
+    """Convierte 'dd-mm' (o dd/mm, ddmm, o una fecha completa) a (dia, mes). None si no es válida."""
+    t = str(texto or "").strip()
+    m = re.fullmatch(r"(\d{1,2})\s*[-/. ]\s*(\d{1,2})", t) or re.fullmatch(r"(\d{2})(\d{2})", t)
+    if m:
+        d, mes = (int(x) for x in m.groups())
+    else:
+        f = parse_fecha(t)  # también acepta fechas completas y números de serie de Excel
+        if f is None:
+            return None
+        d, mes = f.day, f.month
+    try:
+        date(2000, mes, d)  # 2000 es bisiesto: acepta 29-02
+    except ValueError:
+        return None
+    return d, mes
+
+
+def _norm(x):
+    return (x or "").strip().lower()
+
+
+def participar(dia, mes, numero_empleado="", ip=None, empleado_id=None):
     """Asigna un premio al empleado de forma atómica.
+
+    El empleado se identifica por el día y mes de nacimiento (y, si está activado,
+    su número de empleado). Si varios comparten fecha, se lanza ElegirEmpleado
+    y el navegador vuelve a llamar con empleado_id.
 
     Devuelve (premio, ya_participo). Es seguro aunque cientos de personas
     entren al mismo tiempo (requiere Postgres):
@@ -69,16 +134,29 @@ def participar(nss, numero_empleado="", ip=None):
         simultáneos nunca reciben el mismo premio.
       * Premio.empleado es OneToOne: la base de datos rechaza duplicados.
     """
-    with transaction.atomic():
-        try:
-            emp = Empleado.objects.select_for_update().get(nss=nss)
-        except Empleado.DoesNotExist:
-            raise RifaError("no_registrado", "Ese NSS no está registrado en la rifa.", 404)
+    candidatos = list(Empleado.objects.filter(dia=dia, mes=mes).order_by("nombre"))
+    if not candidatos:
+        raise RifaError("no_registrado", "No encontramos esa fecha de nacimiento en la rifa. Revisa el día y el mes.", 404)
 
-        if cfg("REQUIERE_NUM_EMPLEADO"):
-            esperado = (emp.numero_empleado or "").strip().lower()
-            if not esperado or esperado != (numero_empleado or "").strip().lower():
-                raise RifaError("datos_invalidos", "El NSS y el número de empleado no coinciden.", 403)
+    if cfg("REQUIERE_NUM_EMPLEADO"):
+        num = _norm(numero_empleado)
+        candidatos = [e for e in candidatos if _norm(e.numero_empleado) and _norm(e.numero_empleado) == num]
+        if not candidatos:
+            raise RifaError("datos_invalidos", "La fecha de nacimiento y el número de empleado no coinciden.", 403)
+
+    if len(candidatos) > 1:
+        if empleado_id in (None, ""):
+            raise ElegirEmpleado([{"id": e.pk, "nombre": e.nombre} for e in candidatos])
+        try:
+            empleado_id = int(empleado_id)
+        except (TypeError, ValueError):
+            empleado_id = None
+        candidatos = [e for e in candidatos if e.pk == empleado_id]
+        if not candidatos:
+            raise RifaError("datos_invalidos", "Ese nombre no corresponde a la fecha que escribiste.", 403)
+
+    with transaction.atomic():
+        emp = Empleado.objects.select_for_update().get(pk=candidatos[0].pk)
 
         existente = Premio.objects.filter(empleado=emp).first()
         if existente:
@@ -142,7 +220,7 @@ def serializar(premio, ya_participo):
 
 
 def anular_participacion(empleado):
-    """Libera el premio de un empleado (p. ej. si alguien usó su NSS)."""
+    """Libera el premio de un empleado (p. ej. si alguien entró con su fecha)."""
     with transaction.atomic():
         emp = Empleado.objects.select_for_update().get(pk=empleado.pk)
         premio = Premio.objects.select_for_update(of=("self",)).filter(empleado=emp).order_by().first()
@@ -153,7 +231,8 @@ def anular_participacion(empleado):
             premio.folio = None
             premio.asignado_en = None
             premio.entregado = False
-            premio.save(update_fields=["empleado", "folio", "asignado_en", "entregado"])
+            premio.entregado_en = None
+            premio.save(update_fields=["empleado", "folio", "asignado_en", "entregado", "entregado_en"])
         emp.participo_en = None
         emp.ip = None
         emp.save(update_fields=["participo_en", "ip"])
@@ -178,8 +257,25 @@ def reiniciar_rifa():
     with transaction.atomic():
         GanadorSorteoFinal.objects.all().delete()
         n = Premio.objects.filter(empleado__isnull=False).update(
-            empleado=None, folio=None, asignado_en=None, entregado=False
+            empleado=None, folio=None, asignado_en=None, entregado=False, entregado_en=None
         )
         Empleado.objects.update(participo_en=None, ip=None)
         IntentoFallido.objects.all().delete()
     return n
+
+
+def marcar_entrega(premio_id, entregado=True):
+    """Marca (o desmarca) un premio asignado como entregado. Devuelve el premio."""
+    with transaction.atomic():
+        premio = (
+            Premio.objects.select_for_update(of=("self",))
+            .select_related("empleado")
+            .filter(pk=premio_id, empleado__isnull=False)
+            .first()
+        )
+        if premio is None:
+            raise RifaError("no_existe", "Ese premio no está asignado a nadie.")
+        premio.entregado = entregado
+        premio.entregado_en = timezone.now() if entregado else None
+        premio.save(update_fields=["entregado", "entregado_en"])
+    return premio

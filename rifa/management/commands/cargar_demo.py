@@ -1,21 +1,23 @@
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
+from rifa.services import parse_dia_mes
 from rifa.models import Categoria, Empleado, GanadorSorteoFinal, IntentoFallido, Premio
 
 EMPLEADOS = [
-    ("12345678901", "Ana López Ruiz", "1001"),
-    ("23456789012", "Carlos Ruiz Mena", "1002"),
-    ("34567890123", "María García Soto", "1003"),
-    ("45678901234", "Jorge Pérez Luna", "1004"),
-    ("56789012345", "Lucía Torres Vega", "1005"),
-    ("67890123456", "Pedro Sánchez Gil", "1006"),
-    ("78901234567", "Sofía Ramírez Paz", "1007"),
-    ("89012345678", "Diego Castro Rey", "1008"),
-    ("90123456789", "Elena Morales Cruz", "1009"),
-    ("11223344556", "Raúl Herrera Díaz", "1010"),
-    ("22334455667", "Paola Navarro Ríos", "1011"),
-    ("33445566778", "Iván Flores Mora", "1012"),
+    # (fecha dd-mm, nombre, número). María y Jorge comparten fecha para probar el caso de "elige tu nombre".
+    ("15-03", "Ana López Ruiz", "1001"),
+    ("02-11", "Carlos Ruiz Mena", "1002"),
+    ("21-07", "María García Soto", "1003"),
+    ("21-07", "Jorge Pérez Luna", "1004"),
+    ("09-01", "Lucía Torres Vega", "1005"),
+    ("30-05", "Pedro Sánchez Gil", "1006"),
+    ("12-12", "Sofía Ramírez Paz", "1007"),
+    ("25-08", "Diego Castro Rey", "1008"),
+    ("03-04", "Elena Morales Cruz", "1009"),
+    ("18-10", "Raúl Herrera Díaz", "1010"),
+    ("07-02", "Paola Navarro Ríos", "1011"),
+    ("29-09", "Iván Flores Mora", "1012"),
 ]
 
 PREMIOS = [
@@ -51,9 +53,11 @@ class Command(BaseCommand):
             Categoria.objects.all().delete()
             IntentoFallido.objects.all().delete()
         cats = {n: Categoria.objects.create(nombre=n, icono=i, orden=o) for n, (i, o) in CATS.items()}
-        Empleado.objects.bulk_create([Empleado(nss=a, nombre=b, numero_empleado=c) for a, b, c in EMPLEADOS])
+        Empleado.objects.bulk_create(
+            [Empleado(dia=parse_dia_mes(a)[0], mes=parse_dia_mes(a)[1], nombre=b, numero_empleado=c) for a, b, c in EMPLEADOS]
+        )
         Premio.objects.bulk_create(
             [Premio(nombre=n, categoria=cats[c], icono=i, premium=p) for n, c, i, p in PREMIOS]
         )
         call_command("verificar_premios")
-        self.stdout.write(self.style.SUCCESS("Demo lista. NSS de prueba: " + ", ".join(e[0] for e in EMPLEADOS[:4])))
+        self.stdout.write(self.style.SUCCESS("Demo lista. Fechas de prueba: 15-03, 02-11, 21-07 (María y Jorge), 09-01…"))

@@ -23,6 +23,17 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid #eee}th{color:var(--gr
 .cols form{display:flex;flex-direction:column;gap:8px}.cols p{margin:0;font-size:14px;color:var(--gris)}
 code{background:#f4f4f4;padding:1px 5px;border-radius:4px;font-size:13px}
 button.sec{background:#fff;color:#1A1A1A;border:1px solid var(--borde)}button.peligro{background:#8A0612}
+.buscar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.buscar input[type=search]{flex:1;min-width:220px;height:44px;padding:0 12px;border:1px solid var(--borde);border-radius:8px;font-size:16px}
+.buscar select{height:44px;border:1px solid var(--borde);border-radius:8px;padding:0 8px;font-size:15px;background:#fff}
+.buscar button{height:44px}.limpiar{font-size:14px;color:var(--gris)}
+.cuenta{font-size:13px;color:var(--gris);margin:10px 0 6px}
+.tabla{overflow-x:auto}
+td.folio{font-family:ui-monospace,Consolas,monospace;font-weight:600;white-space:nowrap}
+tr.hecho td{background:#F3FAF6}
+td.acc{white-space:nowrap}td.acc form{display:flex;gap:8px;align-items:center}
+button.entregar{background:#1D7A4E;height:36px;padding:0 18px}
+button.deshacer{background:#fff;color:var(--gris);border:1px solid var(--borde);height:30px;padding:0 10px;font-weight:400}
 label.chk{font-size:14px;display:flex;gap:6px;align-items:center}
 input[type=text]{height:38px;padding:0 10px;border:1px solid var(--borde);border-radius:8px;width:320px;max-width:100%}
 button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--rojo);color:#fff;font-weight:600;cursor:pointer}
@@ -43,30 +54,6 @@ button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--ro
 {% if faltan_premios %}
 <div class="warn">Faltan <strong>{{ faltan_premios }}</strong> regalos para que todos los empleados pendientes reciban uno. Agrégalos con <code>cargar_premios</code> o desde la administración.</div>
 {% endif %}
-
-<div class="box">
-  <h2>Cargar datos</h2>
-  <div class="cols">
-    <form method="post" enctype="multipart/form-data">{% csrf_token %}
-      <input type="hidden" name="accion" value="empleados">
-      <strong>Empleados</strong>
-      <p>CSV con columnas <code>nss</code>, <code>nombre</code> y <code>numero_empleado</code> (opcional). Los NSS repetidos se ignoran. <a href="{% url 'rifa:plantilla' 'empleados' %}">Descargar plantilla</a></p>
-      <input type="file" name="archivo" accept=".csv,text/csv" required>
-      <label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar nombre y número si el NSS ya existe</label>
-      <button>Subir empleados</button>
-    </form>
-    <form method="post" enctype="multipart/form-data">{% csrf_token %}
-      <input type="hidden" name="accion" value="regalos">
-      <strong>Regalos</strong>
-      <p>CSV con <code>nombre</code>, <code>categoria</code>, <code>cantidad</code>, <code>premium</code> (si/no), <code>icono</code> y <code>categoria_icono</code>. Cada vez que subes un archivo se <em>agregan</em> regalos. <a href="{% url 'rifa:plantilla' 'regalos' %}">Descargar plantilla</a></p>
-      <input type="file" name="archivo" accept=".csv,text/csv" required>
-      <button>Subir regalos</button>
-    </form>
-  </div>
-  <p style="font-size:14px;margin:14px 0 0">Inventario: <strong>{{ inv.empleados }}</strong> empleados y <strong>{{ inv.regalos }}</strong> regalos.
-  {% if inv.faltan %}<span style="color:#B30716">Faltan {{ inv.faltan }} regalos para que todos reciban uno.</span>{% elif inv.empleados %}<span class="ok">Alcanzan para todos.</span>{% endif %}
-  Para agregar, editar o borrar uno por uno usa la <a href="/admin/rifa/premio/">administración</a>.</p>
-</div>
 
 <div class="grid">
   <div class="m"><small>Participaron</small><b>{{ participaron }} / {{ total_emp }}</b></div>
@@ -91,18 +78,72 @@ button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--ro
 </div>
 {% endif %}
 
-<div class="box">
-  <h2>Participaciones ({{ asignados|length }})</h2>
+<div class="box" id="entregas">
+  <h2>Entregas</h2>
+  <form method="get" action="#entregas" class="buscar">
+    <input type="search" name="q" value="{{ q }}" placeholder="Folio, nombre o cumpleaños (15-03)" autofocus autocomplete="off" aria-label="Buscar participación">
+    <select name="estado" aria-label="Filtrar por estado" onchange="this.form.submit()">
+      <option value="" {% if not estado %}selected{% endif %}>Todos</option>
+      <option value="pendientes" {% if estado == "pendientes" %}selected{% endif %}>Por entregar</option>
+      <option value="entregados" {% if estado == "entregados" %}selected{% endif %}>Entregados</option>
+    </select>
+    <button>Buscar</button>
+    {% if q or estado %}<a href="{% url 'rifa:panel' %}#entregas" class="limpiar">Limpiar</a>{% endif %}
+  </form>
+  <p class="cuenta">{% if q or estado %}{{ asignados|length }} de {{ total_asignados }} participaciones{% else %}{{ total_asignados }} participaciones · {{ p.entregados }} entregadas{% endif %}</p>
+  <div class="tabla">
   <table>
-  <tr><th>Fecha</th><th>Empleado</th><th>NSS</th><th>Premio</th><th>Folio</th><th>Entregado</th></tr>
+  <tr><th>Folio</th><th>Empleado</th><th>Cumpleaños</th><th>Premio</th><th>Participó</th><th>Entrega</th></tr>
   {% for a in asignados %}
-  <tr><td>{{ a.asignado_en|date:"d/m H:i" }}</td><td>{{ a.empleado.nombre }}</td><td>{{ a.empleado.nss }}</td>
-  <td>{% if a.es_boleto %}<span class="tag b">Boleto</span>{% else %}{{ a.nombre }}{% if a.categoria %} <span class="tag">{{ a.categoria }}</span>{% endif %}{% endif %}</td>
-  <td>{{ a.folio }}</td><td>{% if a.entregado %}<span class="ok">Sí</span>{% else %}—{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="6" style="color:var(--gris)">Aún no participa nadie.</td></tr>{% endfor %}
+  <tr{% if a.entregado %} class="hecho"{% endif %}>
+    <td class="folio">{{ a.folio }}</td>
+    <td>{{ a.empleado.nombre }}</td>
+    <td>{{ a.empleado.cumple }}</td>
+    <td>{% if a.es_boleto %}<span class="tag b">Boleto</span>{% else %}<strong>{{ a.nombre }}</strong>{% if a.categoria %} <span class="tag">{{ a.categoria }}</span>{% endif %}{% endif %}</td>
+    <td>{{ a.asignado_en|date:"d/m H:i" }}</td>
+    <td class="acc">
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="premio_id" value="{{ a.pk }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="estado" value="{{ estado }}">
+        {% if a.entregado %}
+          <span class="ok">Entregado {{ a.entregado_en|date:"d/m H:i" }}</span>
+          <button name="accion" value="desentregar" class="deshacer" onclick="return confirm('¿Desmarcar la entrega de {{ a.nombre|escapejs }} a {{ a.empleado.nombre|escapejs }}?')">Deshacer</button>
+        {% else %}
+          <button name="accion" value="entregar" class="entregar">Entregar</button>
+        {% endif %}
+      </form>
+    </td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="6" style="color:var(--gris)">{% if q or estado %}No hay participaciones con esa búsqueda.{% else %}Aún no participa nadie.{% endif %}</td></tr>
+  {% endfor %}
   </table>
-  <p style="font-size:13px;color:var(--gris)">Para marcar entregas o anular una participación usa la <a href="/admin/rifa/premio/">administración</a>.</p>
+  </div>
+  <p style="font-size:13px;color:var(--gris)">Para anular una participación usa la <a href="/admin/rifa/empleado/">administración</a>.</p>
 </div>
+<div class="box">
+  <h2>Cargar datos</h2>
+  <div class="cols">
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="accion" value="empleados">
+      <strong>Empleados</strong>
+      <p>CSV con columnas <code>nombre</code>, <code>fecha_nacimiento</code> (dd-mm) y <code>numero_empleado</code> (opcional). Si el nombre y la fecha ya existen, se ignora. <a href="{% url 'rifa:plantilla' 'empleados' %}">Descargar plantilla</a></p>
+      <input type="file" name="archivo" accept=".csv,text/csv" required>
+      <label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar el número de empleado si ya existe</label>
+      <button>Subir empleados</button>
+    </form>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="accion" value="regalos">
+      <strong>Regalos</strong>
+      <p>CSV con <code>nombre</code>, <code>categoria</code>, <code>cantidad</code>, <code>premium</code> (si/no), <code>icono</code> y <code>categoria_icono</code>. Cada vez que subes un archivo se <em>agregan</em> regalos. <a href="{% url 'rifa:plantilla' 'regalos' %}">Descargar plantilla</a></p>
+      <input type="file" name="archivo" accept=".csv,text/csv" required>
+      <button>Subir regalos</button>
+    </form>
+  </div>
+  <p style="font-size:14px;margin:14px 0 0">Inventario: <strong>{{ inv.empleados }}</strong> empleados y <strong>{{ inv.regalos }}</strong> regalos.
+  {% if inv.faltan %}<span style="color:#B30716">Faltan {{ inv.faltan }} regalos para que todos reciban uno.</span>{% elif inv.empleados %}<span class="ok">Alcanzan para todos.</span>{% endif %}
+  Para agregar, editar o borrar uno por uno usa la <a href="/admin/rifa/premio/">administración</a>.</p>
+</div>
+
 <div class="box" style="border-color:#F2B8BE">
   <h2>Reiniciar la rifa</h2>
   <p style="font-size:14px;color:var(--gris);margin:0 0 10px">Libera todos los regalos asignados para que todos puedan volver a participar. Conserva empleados y regalos. Úsalo después de tus pruebas, antes de abrir la rifa real.</p>

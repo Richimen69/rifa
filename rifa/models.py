@@ -1,7 +1,8 @@
-from django.core.validators import RegexValidator
-from django.db import models
+import datetime
 
-nss_validator = RegexValidator(r"^\d{11}$", "El NSS debe tener exactamente 11 dígitos.")
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
 
 
 class Categoria(models.Model):
@@ -20,17 +21,32 @@ class Categoria(models.Model):
 
 
 class Empleado(models.Model):
-    nss = models.CharField("NSS", max_length=11, unique=True, validators=[nss_validator])
     nombre = models.CharField(max_length=150)
+    # Solo día y mes de nacimiento (sin año).
+    dia = models.PositiveSmallIntegerField("día", null=True, validators=[MinValueValidator(1), MaxValueValidator(31)])
+    mes = models.PositiveSmallIntegerField(null=True, validators=[MinValueValidator(1), MaxValueValidator(12)])
     numero_empleado = models.CharField(max_length=30, blank=True)
     participo_en = models.DateTimeField(null=True, blank=True, db_index=True)
     ip = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta:
         ordering = ["nombre"]
+        constraints = [models.UniqueConstraint(fields=["nombre", "dia", "mes"], name="empleado_nombre_cumple_unico")]
+        indexes = [models.Index(fields=["mes", "dia"], name="empleado_cumple_idx")]
 
     def __str__(self):
-        return f"{self.nombre} ({self.nss})"
+        return f"{self.nombre} ({self.cumple or 'sin fecha'})"
+
+    @property
+    def cumple(self):
+        return f"{self.dia:02d}-{self.mes:02d}" if self.dia and self.mes else ""
+
+    def clean(self):
+        if self.dia and self.mes:
+            try:
+                datetime.date(2000, self.mes, self.dia)  # 2000 es bisiesto: acepta 29-02
+            except ValueError:
+                raise ValidationError({"dia": "Ese día no existe en ese mes."})
 
     @property
     def nombre_corto(self):
@@ -57,6 +73,7 @@ class Premio(models.Model):
     folio = models.CharField(max_length=20, unique=True, null=True, blank=True)
     asignado_en = models.DateTimeField(null=True, blank=True)
     entregado = models.BooleanField(default=False)
+    entregado_en = models.DateTimeField("entregado el", null=True, blank=True)
 
     class Meta:
         ordering = ["tipo", "categoria__orden", "nombre", "id"]
