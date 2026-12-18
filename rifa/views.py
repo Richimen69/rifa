@@ -75,13 +75,14 @@ def api_participar(request):
 @require_GET
 def api_estado(request):
     total = Empleado.objects.count()
-    # Cuenta solo a quienes participaron desde la apertura (RIFA_INICIO), sin nombres.
-    # Quienes entraron antes conservan su regalo, pero no suman en este contador.
+    # Cuenta (y nombra) solo a quienes participaron desde la apertura (RIFA_INICIO).
+    # Quienes entraron antes conservan su regalo, pero no aparecen aquí.
     qs = Empleado.objects.filter(participo_en__isnull=False)
     _, inicio, _ = services.estado_ventana()
     if inicio:
         qs = qs.filter(participo_en__gte=inicio)
-    return JsonResponse({"total": total, "participaron": qs.count()})
+    ultimos = [e.nombre_corto for e in qs.order_by("-participo_en")[:6]]
+    return JsonResponse({"total": total, "participaron": qs.count(), "ultimos": ultimos})
 
 
 @staff_member_required

@@ -335,9 +335,9 @@ $('snd').onclick=()=>{sonido=!sonido;$('snd').innerHTML=`<i class="ti ${sonido?'
 function tono(f,d,v,tipo){if(!sonido)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=tipo||'triangle';o.frequency.value=f;g.gain.setValueAtTime(v||.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 const fanfarria=()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tono(f,i===3?.5:.18,.12),i*130));
 
-/* ---------- Contador de participantes (sin nombres) ---------- */
+/* ---------- Contador de participantes (desde la apertura) ---------- */
 async function estado(){try{const r=await fetch('{% url "rifa:api_estado" %}');const d=await r.json();
- $('cnt').innerHTML=d.total?`<b>${d.participaron}</b> de ${d.total} compañeros ya abrieron su boleto`:''}catch(e){}}
+ $('cnt').innerHTML=d.total?`<b>${d.participaron}</b> de ${d.total} compañeros ya abrieron su boleto`+((d.ultimos||[]).length?`<br>Recientes: ${d.ultimos.slice(0,3).map(esc).join(', ')}`:''):''}catch(e){}}
 estado();setInterval(estado,15000);
 
 /* ---------- Cuenta regresiva (rifa cerrada) ---------- */
