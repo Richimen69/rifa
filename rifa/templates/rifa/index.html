@@ -167,7 +167,7 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
 .talon .der{text-align:right;font-size:14px}
 .salir{display:block;margin:16px auto 0;background:none;border:0;color:var(--tinta-2);text-decoration:underline;font-size:14px;cursor:pointer}
 
-/* Pie y cerrado */
+/* Pie y rifa cerrada */
 .pie{text-align:center;color:rgba(255,243,214,.8);font-size:14px;margin:22px 0 0;line-height:1.6}
 .pie b{color:var(--oro);font-weight:700}
 .reloj{display:flex;justify-content:center;gap:10px;margin:14px 0 6px}
@@ -335,9 +335,9 @@ $('snd').onclick=()=>{sonido=!sonido;$('snd').innerHTML=`<i class="ti ${sonido?'
 function tono(f,d,v,tipo){if(!sonido)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type=tipo||'triangle';o.frequency.value=f;g.gain.setValueAtTime(v||.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 const fanfarria=()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tono(f,i===3?.5:.18,.12),i*130));
 
-/* ---------- Contador de participantes ---------- */
+/* ---------- Contador de participantes (sin nombres) ---------- */
 async function estado(){try{const r=await fetch('{% url "rifa:api_estado" %}');const d=await r.json();
- $('cnt').innerHTML=d.total?`<b>${d.participaron}</b> de ${d.total} compañeros ya abrieron su boleto`+(d.ultimos.length?`<br>Recientes: ${d.ultimos.slice(0,3).map(esc).join(', ')}`:''):''}catch(e){}}
+ $('cnt').innerHTML=d.total?`<b>${d.participaron}</b> de ${d.total} compañeros ya abrieron su boleto`:''}catch(e){}}
 estado();setInterval(estado,15000);
 
 /* ---------- Cuenta regresiva (rifa cerrada) ---------- */
