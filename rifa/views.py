@@ -15,7 +15,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from . import importar, services
-from .models import Empleado, GanadorSorteoFinal, Premio
+from .models import normalizar_nombre, Empleado, GanadorSorteoFinal, Premio
 
 
 def _ip(request):
@@ -57,14 +57,12 @@ def api_participar(request):
             body = json.loads(request.body or b"{}")
         except json.JSONDecodeError:
             raise services.RifaError("json", "Solicitud inválida.")
-        dm = services.parse_dia_mes(str(body.get("fecha", ""))[:12])
+        nombre = str(body.get("nombre", ""))[:150]
         num = str(body.get("numero_empleado", ""))[:30]
-        if dm is None:
-            raise services.RifaError("fecha_formato", "Escribe el día y el mes de tu nacimiento, por ejemplo 15-03.")
         try:
-            premio, ya = services.participar(*dm, num, ip, empleado_id=body.get("empleado_id"))
+            premio, ya = services.participar(nombre, num, ip, empleado_id=body.get("empleado_id"))
         except services.ElegirEmpleado as e:
-            return JsonResponse({"elegir": e.opciones, "mensaje": e.mensaje})
+            return JsonResponse({"elegir": e.opciones, "titulo": e.titulo})
         except services.RifaError as e:
             if e.codigo in ("no_registrado", "datos_invalidos"):
                 services.registrar_fallo(ip)
@@ -155,7 +153,11 @@ def panel(request):
     q = request.GET.get("q", "").strip()
     estado = request.GET.get("estado", "")
     if q:
-        filtro = Q(folio__icontains=q) | Q(empleado__nombre__icontains=q) | Q(nombre__icontains=q)
+        filtro = (
+            Q(folio__icontains=q) | Q(empleado__nombre__icontains=q) | Q(nombre__icontains=q)
+            | Q(empleado__numero_empleado__iexact=q)
+            | Q(empleado__nombre_norm__contains=normalizar_nombre(q))
+        )
         dm = services.parse_dia_mes(q) if re.fullmatch(r"[\d/ .-]+", q) else None
         if dm:
             filtro |= Q(empleado__dia=dm[0], empleado__mes=dm[1])
@@ -213,7 +215,7 @@ def exportar_csv(request):
 
 
 PLANTILLAS = {
-    "empleados": "nombre,fecha_nacimiento,numero_empleado\nAna López Ruiz,15-03,1001\nCarlos Ruiz Mena,02-11,1002\n",
+    "empleados": "nombre,numero_empleado\nAna López Ruiz,1001\nCarlos Ruiz Mena,1002\n",
     "regalos": (
         "nombre,categoria,cantidad,premium,icono,categoria_icono\n"
         "Pantalla 50'',Tecnología,2,si,television,robot\n"

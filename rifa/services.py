@@ -1,13 +1,14 @@
 """Lógica de la rifa. Todo lo que decide quién gana qué vive aquí, en el servidor."""
 import re
 import secrets
+from difflib import SequenceMatcher
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Categoria, Empleado, GanadorSorteoFinal, IntentoFallido, Premio
+from .models import Categoria, Empleado, normalizar_nombre, GanadorSorteoFinal, IntentoFallido, Premio
 
 ALFABETO_FOLIO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/I
 
@@ -60,11 +61,12 @@ def _nuevo_folio():
 
 
 class ElegirEmpleado(RifaError):
-    """Varios empleados nacieron el mismo día: el navegador debe preguntar cuál es."""
+    """Hay varias coincidencias (o solo parecidas): el navegador debe preguntar cuál es."""
 
-    def __init__(self, opciones):
-        super().__init__("elegir", "Hay varias personas con esa fecha. Elige tu nombre.", 200)
+    def __init__(self, opciones, titulo="Hay varias personas con ese nombre"):
+        super().__init__("elegir", titulo, 200)
         self.opciones = opciones
+        self.titulo = titulo
 
 
 def parse_fecha(texto):
@@ -119,12 +121,53 @@ def _norm(x):
     return (x or "").strip().lower()
 
 
-def participar(dia, mes, numero_empleado="", ip=None, empleado_id=None):
+def buscar_empleados(texto):
+    """Busca por nombre completo. Devuelve (candidatos, modo).
+
+    modo = "exacto"   el nombre coincide completo (sin importar acentos/mayúsculas)
+           "parcial"  todas las palabras escritas están en el nombre ("ana lopez" → "Ana López Ruiz")
+           "parecido" no hay coincidencia, pero hay nombres muy parecidos (errores de dedo)
+    """
+    n = normalizar_nombre(texto)
+    exactos = list(Empleado.objects.filter(nombre_norm=n).order_by("nombre"))
+    if exactos:
+        return exactos, "exacto"
+    qs = Empleado.objects.all()
+    for palabra in n.split():
+        qs = qs.filter(nombre_norm__regex=r"(^| )" + re.escape(palabra) + r"( |$)")
+    parcial = list(qs.order_by("nombre")[:8])
+    if parcial:
+        return parcial, "parcial"
+    puntuados = []
+    for e in Empleado.objects.only("id", "nombre", "nombre_norm", "numero_empleado"):
+        r = max(
+            SequenceMatcher(None, n, e.nombre_norm).ratio(),
+            SequenceMatcher(None, n, " ".join(e.nombre_norm.split()[: len(n.split())])).ratio(),
+        )
+        if r >= 0.8:
+            puntuados.append((r, e.nombre, e))
+    puntuados.sort(key=lambda x: (-x[0], x[1]))
+    return [e for _, _, e in puntuados[:4]], "parecido"
+
+
+def _opciones(candidatos):
+    repetidos = {e.nombre_norm for e in candidatos if sum(1 for o in candidatos if o.nombre_norm == e.nombre_norm) > 1}
+    salida = []
+    for e in candidatos:
+        etiqueta = e.nombre
+        if e.nombre_norm in repetidos:
+            extra = f"núm. {e.numero_empleado}" if e.numero_empleado else (f"cumple {e.cumple}" if e.cumple else f"#{e.pk}")
+            etiqueta = f"{e.nombre} ({extra})"
+        salida.append({"id": e.pk, "nombre": etiqueta})
+    return salida
+
+
+def participar(nombre, numero_empleado="", ip=None, empleado_id=None):
     """Asigna un premio al empleado de forma atómica.
 
-    El empleado se identifica por el día y mes de nacimiento (y, si está activado,
-    su número de empleado). Si varios comparten fecha, se lanza ElegirEmpleado
-    y el navegador vuelve a llamar con empleado_id.
+    El empleado se identifica por su nombre completo (y, si está activado, su
+    número de empleado). Si hay varias coincidencias o solo nombres parecidos,
+    se lanza ElegirEmpleado y el navegador vuelve a llamar con empleado_id.
 
     Devuelve (premio, ya_participo). Es seguro aunque cientos de personas
     entren al mismo tiempo (requiere Postgres):
@@ -134,26 +177,35 @@ def participar(dia, mes, numero_empleado="", ip=None, empleado_id=None):
         simultáneos nunca reciben el mismo premio.
       * Premio.empleado es OneToOne: la base de datos rechaza duplicados.
     """
-    candidatos = list(Empleado.objects.filter(dia=dia, mes=mes).order_by("nombre"))
+    if len(normalizar_nombre(nombre).split()) < 2:
+        raise RifaError("nombre_corto", "Escribe tu nombre y al menos un apellido.")
+
+    candidatos, modo = buscar_empleados(nombre)
     if not candidatos:
-        raise RifaError("no_registrado", "No encontramos esa fecha de nacimiento en la rifa. Revisa el día y el mes.", 404)
+        raise RifaError(
+            "no_registrado", "No encontramos ese nombre en la rifa. Escríbelo como aparece en tu nómina.", 404
+        )
 
     if cfg("REQUIERE_NUM_EMPLEADO"):
         num = _norm(numero_empleado)
         candidatos = [e for e in candidatos if _norm(e.numero_empleado) and _norm(e.numero_empleado) == num]
         if not candidatos:
-            raise RifaError("datos_invalidos", "La fecha de nacimiento y el número de empleado no coinciden.", 403)
+            raise RifaError("datos_invalidos", "El nombre y el número de empleado no coinciden.", 403)
 
-    if len(candidatos) > 1:
+    if len(candidatos) > 1 or modo == "parecido":
         if empleado_id in (None, ""):
-            raise ElegirEmpleado([{"id": e.pk, "nombre": e.nombre} for e in candidatos])
+            if modo == "parecido":
+                titulo = "¿Eres tú?" if len(candidatos) == 1 else "¿Eres alguna de estas personas?"
+            else:
+                titulo = "Hay varias personas con ese nombre"
+            raise ElegirEmpleado(_opciones(candidatos), titulo)
         try:
             empleado_id = int(empleado_id)
         except (TypeError, ValueError):
             empleado_id = None
         candidatos = [e for e in candidatos if e.pk == empleado_id]
         if not candidatos:
-            raise RifaError("datos_invalidos", "Ese nombre no corresponde a la fecha que escribiste.", 403)
+            raise RifaError("datos_invalidos", "Esa persona no coincide con el nombre que escribiste.", 403)
 
     with transaction.atomic():
         emp = Empleado.objects.select_for_update().get(pk=candidatos[0].pk)

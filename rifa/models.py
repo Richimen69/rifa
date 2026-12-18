@@ -1,10 +1,19 @@
 import datetime
+import re
+import unicodedata
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from . import iconos
+
+
+def normalizar_nombre(texto):
+    """'  José  PÉREZ-gómez ' -> 'jose perez gomez' (sin acentos, minúsculas, un espacio)."""
+    t = unicodedata.normalize("NFD", str(texto or ""))
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn").lower()
+    return " ".join(re.sub(r"[^a-z0-9ñ]+", " ", t.replace("ñ", "n")).split())
 
 
 def validar_icono(valor):
@@ -36,7 +45,8 @@ class Categoria(models.Model):
 
 class Empleado(models.Model):
     nombre = models.CharField(max_length=150)
-    # Solo día y mes de nacimiento (sin año).
+    nombre_norm = models.CharField(max_length=160, db_index=True, editable=False, default="")
+    # Día y mes de nacimiento (opcionales; ya no se usan para entrar).
     dia = models.PositiveSmallIntegerField("día", null=True, validators=[MinValueValidator(1), MaxValueValidator(31)])
     mes = models.PositiveSmallIntegerField(null=True, validators=[MinValueValidator(1), MaxValueValidator(12)])
     numero_empleado = models.CharField(max_length=30, blank=True)
@@ -54,6 +64,11 @@ class Empleado(models.Model):
     @property
     def cumple(self):
         return f"{self.dia:02d}-{self.mes:02d}" if self.dia and self.mes else ""
+
+    def save(self, *args, **kwargs):
+        self.nombre = " ".join(self.nombre.split())
+        self.nombre_norm = normalizar_nombre(self.nombre)
+        super().save(*args, **kwargs)
 
     def clean(self):
         if self.dia and self.mes:

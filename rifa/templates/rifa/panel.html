@@ -81,7 +81,7 @@ button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--ro
 <div class="box" id="entregas">
   <h2>Entregas</h2>
   <form method="get" action="#entregas" class="buscar">
-    <input type="search" name="q" value="{{ q }}" placeholder="Folio, nombre o cumpleaños (15-03)" autofocus autocomplete="off" aria-label="Buscar participación">
+    <input type="search" name="q" value="{{ q }}" placeholder="Folio, nombre o número de empleado" autofocus autocomplete="off" aria-label="Buscar participación">
     <select name="estado" aria-label="Filtrar por estado" onchange="this.form.submit()">
       <option value="" {% if not estado %}selected{% endif %}>Todos</option>
       <option value="pendientes" {% if estado == "pendientes" %}selected{% endif %}>Por entregar</option>
@@ -93,12 +93,12 @@ button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--ro
   <p class="cuenta">{% if q or estado %}{{ asignados|length }} de {{ total_asignados }} participaciones{% else %}{{ total_asignados }} participaciones · {{ p.entregados }} entregadas{% endif %}</p>
   <div class="tabla">
   <table>
-  <tr><th>Folio</th><th>Empleado</th><th>Cumpleaños</th><th>Premio</th><th>Participó</th><th>Entrega</th></tr>
+  <tr><th>Folio</th><th>Empleado</th><th>Núm.</th><th>Premio</th><th>Participó</th><th>Entrega</th></tr>
   {% for a in asignados %}
   <tr{% if a.entregado %} class="hecho"{% endif %}>
     <td class="folio">{{ a.folio }}</td>
     <td>{{ a.empleado.nombre }}</td>
-    <td>{{ a.empleado.cumple }}</td>
+    <td>{{ a.empleado.numero_empleado|default:"—" }}</td>
     <td>{% if a.es_boleto %}<span class="tag b">Boleto</span>{% else %}<strong>{{ a.nombre }}</strong>{% if a.categoria %} <span class="tag">{{ a.categoria }}</span>{% endif %}{% endif %}</td>
     <td>{{ a.asignado_en|date:"d/m H:i" }}</td>
     <td class="acc">
@@ -126,9 +126,9 @@ button{height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--ro
     <form method="post" enctype="multipart/form-data">{% csrf_token %}
       <input type="hidden" name="accion" value="empleados">
       <strong>Empleados</strong>
-      <p>CSV con columnas <code>nombre</code>, <code>fecha_nacimiento</code> (dd-mm) y <code>numero_empleado</code> (opcional). Si el nombre y la fecha ya existen, se ignora. <a href="{% url 'rifa:plantilla' 'empleados' %}">Descargar plantilla</a></p>
+      <p>CSV con la columna <code>nombre</code> (nombre completo, como lo escribirán los empleados) y, opcional, <code>numero_empleado</code>. Si el nombre ya existe, se ignora. <a href="{% url 'rifa:plantilla' 'empleados' %}">Descargar plantilla</a></p>
       <input type="file" name="archivo" accept=".csv,text/csv" required>
-      <label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar el número de empleado si ya existe</label>
+      <label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar el nombre y el número si ya existe</label>
       <button>Subir empleados</button>
     </form>
     <form method="post" enctype="multipart/form-data">{% csrf_token %}

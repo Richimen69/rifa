@@ -5,7 +5,9 @@ import re
 
 from django.db import transaction
 
-from .models import Categoria, Empleado, Premio
+from django.db.models import Q
+
+from .models import Categoria, Empleado, Premio, normalizar_nombre
 from . import iconos
 from .services import parse_dia_mes
 
@@ -41,22 +43,33 @@ def importar_empleados(texto, actualizar=False):
             fila.get("fecha_nacimiento", "") or fila.get("fecha", "") or fila.get("nacimiento", "")
             or fila.get("cumpleanos", "") or fila.get("cumple", "")
         )
-        dm = parse_dia_mes(crudo)
         num = fila.get("numero_empleado", "") or fila.get("numero", "")
         if not nombre:
             res["errores"].append(f"Línea {i}: falta el nombre")
             continue
-        if dm is None:
-            res["errores"].append(f"Línea {i}: fecha «{crudo}» inválida para {nombre} (usa dd-mm)")
+        if len(nombre.split()) < 2:
+            res["errores"].append(f"Línea {i}: «{nombre}» necesita al menos nombre y un apellido")
             continue
-        obj, creado = Empleado.objects.get_or_create(
-            nombre=nombre, dia=dm[0], mes=dm[1], defaults={"numero_empleado": num}
-        )
-        if creado:
+        dm = (None, None)
+        if crudo:  # la fecha es opcional; si viene, debe ser válida
+            dm = parse_dia_mes(crudo)
+            if dm is None:
+                res["errores"].append(f"Línea {i}: fecha «{crudo}» inválida para {nombre} (usa dd-mm)")
+                continue
+        # Mismo nombre = misma persona, salvo que traigan números de empleado distintos.
+        qs = Empleado.objects.filter(nombre_norm=normalizar_nombre(nombre))
+        if num:
+            qs = qs.filter(Q(numero_empleado=num) | Q(numero_empleado=""))
+        obj = qs.first()
+        if obj is None:
+            Empleado.objects.create(nombre=nombre, numero_empleado=num, dia=dm[0], mes=dm[1])
             res["creados"] += 1
         elif actualizar:
-            obj.numero_empleado = num
-            obj.save(update_fields=["numero_empleado"])
+            obj.nombre = nombre
+            obj.numero_empleado = num or obj.numero_empleado
+            if dm[0]:
+                obj.dia, obj.mes = dm
+            obj.save()
             res["actualizados"] += 1
         else:
             res["existian"] += 1

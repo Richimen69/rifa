@@ -68,6 +68,8 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
   font:500 28px/1 var(--texto);letter-spacing:.14em;color:var(--tinta);text-align:center;outline:none;transition:border-color .2s}
 .nss::placeholder{color:#D8C7A3}
 .nss:focus{border-color:var(--oro)}
+.nss.nombre{font-size:21px;letter-spacing:.01em;text-align:left;height:58px}
+.nss.nombre::placeholder{color:#C9B48A}
 .nss.chico{font-size:20px;letter-spacing:.06em;height:52px}
 .opciones{display:flex;flex-direction:column;gap:10px}
 .opcion{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:2px solid var(--papel-2);background:#fff;border-radius:14px;font:500 17px var(--texto);color:var(--tinta);cursor:pointer;text-align:left;transition:border-color .2s,transform .1s}
@@ -210,7 +212,7 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
         {% if antes_de_inicio %}
           <p style="font-size:17px;font-weight:500;margin:0">La rifa abre el {{ inicio|date:"j \d\e F \a \l\a\s H:i" }}</p>
           <div class="reloj" id="reloj"><div><b id="rd">0</b><span>días</span></div><div><b id="rh">0</b><span>horas</span></div><div><b id="rm">0</b><span>min</span></div><div><b id="rs">0</b><span>seg</span></div></div>
-          <p class="nota">Para entrar vas a necesitar tu fecha de nacimiento.</p>
+          <p class="nota">Para entrar solo vas a necesitar tu nombre completo.</p>
         {% else %}
           <p style="font-family:var(--display);font-size:28px;color:var(--rojo);margin:4px 0">La rifa cerró</p>
           <p class="nota">Gracias por participar. Si tienes dudas sobre tu regalo, acude a Recursos Humanos.</p>
@@ -222,23 +224,22 @@ label.campo{display:block;font-weight:500;font-size:15px;margin:0 0 8px}
       <!-- 1. Ingreso -->
       <div id="s1" class="pantalla">
         <div id="forma">
-        <label class="campo" for="nss">Tu fecha de nacimiento</label>
-        <input id="nss" class="nss" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="dd-mm" aria-describedby="err ayuda">
-        <div class="puntos" id="puntos" aria-hidden="true"></div>
-        <p class="nota" id="ayuda" style="margin:2px 0 0">Solo día y mes, por ejemplo 15-03</p>
+        <label class="campo" for="nss">Tu nombre completo</label>
+        <input id="nss" class="nss nombre" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="150" placeholder="Nombre y apellidos" aria-describedby="err ayuda">
+        <p class="nota" id="ayuda" style="margin:8px 0 0">Como aparece en tu nómina. No importan los acentos ni las mayúsculas.</p>
         {% if cfg.REQUIERE_NUM_EMPLEADO %}
         <label class="campo" for="num" style="margin-top:14px">Número de empleado</label>
         <input id="num" class="nss chico" autocomplete="off" maxlength="30">
         {% endif %}
         <p class="err" id="err" role="alert"></p>
         <button id="go" class="btn"><i class="ti ti-ticket"></i>Abrir mi boleto</button>
-        <p class="nota">Tu resultado queda guardado. Si cierras la página, vuelve a entrar con tu fecha para verlo.</p>
+        <p class="nota">Tu resultado queda guardado. Si cierras la página, vuelve a entrar con tu nombre para verlo.</p>
         </div>
         <div id="elige" class="oculto">
-          <p class="saludo">Hay más de una persona con esa fecha</p>
-          <p class="instr">Elige tu nombre para continuar</p>
+          <p class="saludo" id="eligetit">Hay varias personas con ese nombre</p>
+          <p class="instr" id="eligesub">Elige tu nombre para continuar</p>
           <div id="opciones" class="opciones"></div>
-          <button class="salir" id="volver">Usar otra fecha</button>
+          <button class="salir" id="volver">Escribir mi nombre otra vez</button>
         </div>
       </div>
 
@@ -350,53 +351,38 @@ const show=(id,v)=>$(id).classList.toggle('oculto',!v);
 function pantalla(n){['s1','s2','s3','s4'].forEach((id,i)=>show(id,i+1===n));show('pasos',n>1);
  [1,2,3].forEach(i=>{const li=$('p'+i);li.className=(n-1===i)?'on':(n-1>i?'ok':'')});if(n===4)$('p3').className='on'}
 
-/* ---------- Ingreso: día y mes (dd-mm) ----------
-   El guion se pone solo. Si escriben "5/3", "5 3" o "05/03" se acomoda a "05-03". */
-const nss=$('nss'),pts=$('puntos');pts.innerHTML='<i></i>'.repeat(4);
-let digs='';
-const digitos=()=>digs;
-nss.addEventListener('input',e=>{
- const raw=nss.value,borrando=(e.inputType||'').startsWith('delete');
- const m=raw.match(/^(\d{1,2})\D+(\d{0,2})/);
- let d=m?m[1].padStart(2,'0')+m[2]:raw.replace(/\D/g,'');
- d=d.slice(0,4);
- if(!m&&d.length===1&&+d>3)d='0'+d;            // "5" solo puede ser día 05
- if(d.length===3&&+d[2]>1)d=d.slice(0,2)+'0'+d[2]; // mes "5" → "05"
- digs=d;
- let v=d.slice(0,2);if(d.length>2||(d.length===2&&!borrando))v+='-'+d.slice(2);
- nss.value=v;$('err').textContent='';
- [...pts.children].forEach((p,i)=>p.classList.toggle('on',i<d.length));pts.classList.toggle('listo',d.length===4);
- if(d.length&&!borrando)tono(600+d.length*60,.04,.03);
-});
+/* ---------- Ingreso: nombre completo ---------- */
+const nss=$('nss');
+nss.addEventListener('input',()=>{$('err').textContent=''});
 nss.addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});
-function fechaValida(){const d=digs;if(d.length!==4)return false;const dd=+d.slice(0,2),mm=+d.slice(2,4);const f=new Date(2000,mm-1,dd);return mm>=1&&mm<=12&&f.getMonth()===mm-1&&f.getDate()===dd}
+const palabras=()=>nss.value.trim().split(/\s+/).filter(Boolean);
 function error(m){$('err').textContent=m;const b=$('s1');b.classList.remove('sacude');void b.offsetWidth;b.classList.add('sacude');tono(180,.25,.1,'square')}
 
 let D=null;
 async function enviar(empleado_id){
- if(digs.length===3){digs=digs.slice(0,2)+'0'+digs[2];nss.value=digs.slice(0,2)+'-'+digs.slice(2);[...pts.children].forEach(p=>p.classList.add('on'));pts.classList.add('listo')}
- if(digitos().length!==4)return error('Escribe el día y el mes, por ejemplo 15-03.');
- if(!fechaValida())return error('Esa fecha no existe. Revisa el día y el mes.');
+ if(palabras().length<2)return error('Escribe tu nombre y al menos un apellido.');
  const num=$('num')?$('num').value.trim():'';
  if($('num')&&!num)return error('Escribe tu número de empleado.');
  const b=$('go');b.disabled=true;b.innerHTML='<i class="ti ti-loader-2"></i>Revisando…';
- try{const r=await fetch('{% url "rifa:api_participar" %}',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify({fecha:digs.slice(0,2)+'-'+digs.slice(2),numero_empleado:num,empleado_id})});
+ try{const r=await fetch('{% url "rifa:api_participar" %}',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify({nombre:nss.value.trim(),numero_empleado:num,empleado_id})});
   const d=await r.json().catch(()=>({mensaje:'El servidor no respondió bien. Intenta de nuevo.'}));
   if(!r.ok){mostrarForma();return error(d.mensaje||'No se pudo abrir tu boleto.')}
-  if(d.elegir)return elegir(d.elegir);
+  if(d.elegir)return elegir(d.elegir,d.titulo);
   D=d;estado();iniciar();
  }catch(e){mostrarForma();error('Sin conexión. Revisa tu internet e intenta de nuevo.')}
  finally{b.disabled=false;b.innerHTML='<i class="ti ti-ticket"></i>Abrir mi boleto'}
 }
 $('go').onclick=()=>enviar(null);
 function mostrarForma(){show('forma',true);show('elige',false)}
-function elegir(ops){
+function elegir(ops,titulo){
+ $('eligetit').textContent=titulo||'Hay varias personas con ese nombre';
+ $('eligesub').textContent=(titulo||'').startsWith('¿Eres')?'No encontramos el nombre exacto. Toca el tuyo para continuar.':'Elige tu nombre para continuar';
  const c=$('opciones');c.innerHTML='';
  ops.forEach(o=>{const b=document.createElement('button');b.className='opcion';b.innerHTML='<i class="ti ti-user"></i>';b.appendChild(document.createTextNode(o.nombre));
   b.onclick=()=>{c.querySelectorAll('button').forEach(x=>x.disabled=true);enviar(o.id)};c.appendChild(b)});
  show('forma',false);show('elige',true);tono(700,.12,.08);
 }
-$('volver').onclick=()=>{mostrarForma();nss.focus()};
+$('volver').onclick=()=>{mostrarForma();nss.select();nss.focus()};
 
 function iniciar(){
  const nombre=D.nombre.split(' ')[0];

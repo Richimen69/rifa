@@ -1,6 +1,6 @@
 # Rifa de regalos
 
-Página para la rifa de fin de año. **Todos los empleados reciben un regalo.** Cada uno entra con el día y mes de su nacimiento (dd-mm, sin año) y tiene una sola oportunidad: raspa un boleto de 6 casillas hasta encontrar 3 iguales (esa es la categoría de su regalo), luego gira un carrusel y descubre cuál le tocó. Al final ve un comprobante con folio.
+Página para la rifa de fin de año. **Todos los empleados reciben un regalo.** Cada uno entra con su nombre completo y tiene una sola oportunidad: raspa un boleto de 6 casillas hasta encontrar 3 iguales (esa es la categoría de su regalo), luego gira un carrusel y descubre cuál le tocó. Al final ve un comprobante con folio.
 
 Django 5.1 + Postgres 16 + Gunicorn, todo en Docker.
 
@@ -24,7 +24,7 @@ El usuario administrador se crea solo al arrancar con `DJANGO_SUPERUSER_USERNAME
 docker compose exec web python manage.py cargar_demo
 ```
 
-Crea 12 empleados y 12 regalos. Fechas de prueba: `15-03`, `02-11`, `09-01`… María y Jorge cumplen los dos el `21-07`, para que pruebes la pantalla de "elige tu nombre".
+Crea 13 empleados y 13 regalos. Prueba con `Carlos Ruiz`, `maria garcia`, `Jorge Peres Luna` (con error de dedo, te pregunta "¿Eres tú?") o `Ana López` (hay dos y te deja elegir).
 
 Para borrar la demo antes de cargar los datos reales:
 
@@ -41,14 +41,16 @@ Entra a **/panel/** y en "Cargar datos" sube tus archivos. Ahí mismo puedes des
 
 **Empleados**:
 
-| nombre | fecha_nacimiento | numero_empleado |
-|---|---|---|
-| Ana López Ruiz | 15-03 | 1001 |
+| nombre | numero_empleado |
+|---|---|
+| Ana López Ruiz | 1001 |
 
-- La fecha va como `dd-mm` (solo día y mes). Si tu archivo trae la fecha completa (`15/03/1985`, `15-03-85`, `1985-03-15` o una fecha que Excel convirtió por su cuenta), también sirve: se toma solo el día y el mes.
-- Si el nombre y la fecha ya existen, la fila se ignora. Marca "Actualizar el número de empleado" si quieres corregir solo el número.
-- Las filas con fecha inválida (por ejemplo `31-02`) se reportan y se saltan.
-- Sin año es normal que varios empleados cumplan el mismo día. No hay problema: al entrar, la página muestra los nombres con esa fecha para que cada quien elija el suyo.
+- `nombre` es el **nombre completo**, como lo van a escribir los empleados (al menos nombre y un apellido). `numero_empleado` es opcional.
+- Al entrar no importan acentos, mayúsculas ni espacios de más. Basta con nombre y un apellido si no hay otra persona que coincida ("Ana López" encuentra a "Ana López Ruiz").
+- Si varias personas coinciden, la página muestra los nombres para que cada quien elija el suyo. Si hay dos personas con **exactamente** el mismo nombre, se distinguen por el número de empleado, así que cárgalo para ellas.
+- Si alguien escribe con error de dedo ("Jorge Peres"), la página le pregunta "¿Eres tú?" con los nombres más parecidos.
+- Si el nombre ya existe, la fila se ignora. Marca "Actualizar el nombre y el número" para corregirlo.
+- La columna `fecha_nacimiento` (dd-mm) ya no se usa para entrar; es opcional.
 
 **Regalos**:
 
@@ -95,8 +97,8 @@ Libera todos los regalos asignados. Empleados y regalos se conservan.
 | Variable | Para qué |
 |---|---|
 | `RIFA_INICIO` / `RIFA_FIN` | Ventana de participación en hora de CDMX, p. ej. `2026-12-18T09:00`. Antes de abrir se muestra una cuenta regresiva. |
-| `RIFA_REQUIERE_NUM_EMPLEADO` | `1` para pedir también el número de empleado. **Muy recomendado**: solo hay 366 combinaciones de día y mes, así que es fácil entrar con la fecha de otra persona. Con esto activado, todos deben tener su número cargado. |
-| `RIFA_MAX_INTENTOS_FALLIDOS` / `RIFA_VENTANA_MINUTOS` | Bloqueo por IP tras varias fechas incorrectas (8 en 15 min por defecto). |
+| `RIFA_REQUIERE_NUM_EMPLEADO` | `1` para pedir también el número de empleado. **Muy recomendado**: con solo el nombre, cualquiera puede entrar por un compañero. Con esto activado, todos deben tener su número cargado. |
+| `RIFA_MAX_INTENTOS_FALLIDOS` / `RIFA_VENTANA_MINUTOS` | Bloqueo por IP tras varios nombres no encontrados (8 en 15 min por defecto). |
 | `RIFA_EMPRESA` / `RIFA_TITULO` | Encabezado de la página. |
 
 Después de cambiar `.env`: `docker compose up -d`.
@@ -122,9 +124,9 @@ docker compose exec web python manage.py test rifa
 ## 6. Durante y después de la rifa
 
 - **/panel/**: quién ya participó, qué le tocó, cuántos regalos quedan y exportación a CSV (se abre bien en Excel).
-- **Entregar regalos (en /panel/ → Entregas)**: el empleado muestra su comprobante, escribes el folio (basta con los últimos caracteres), su nombre o su cumpleaños (`15-03`) y presionas **Entregar**. Queda guardada la hora. Si te equivocas de fila, usa **Deshacer**. El filtro "Por entregar" muestra lo que falta.
+- **Entregar regalos (en /panel/ → Entregas)**: el empleado muestra su comprobante, escribes el folio (basta con los últimos caracteres), su nombre o su número de empleado y presionas **Entregar**. Queda guardada la hora. Si te equivocas de fila, usa **Deshacer**. El filtro "Por entregar" muestra lo que falta.
 - **/admin/ → Premios**: también tiene la acción "Marcar como entregado", para marcar varios a la vez.
-- **/admin/ → Empleados**: acción "Anular participación" si alguien entró con la fecha de otra persona. Libera el premio y el empleado puede volver a participar.
+- **/admin/ → Empleados**: acción "Anular participación" si alguien entró con el nombre de otra persona. Libera el premio y el empleado puede volver a participar.
 
 ## 7. Publicarla para los empleados
 
